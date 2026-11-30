@@ -35,7 +35,7 @@ function _M.check_schema(conf, schema_type)
 	end
 end
 
-function _M.access(conf, ctx) -- think about if this needs to be access phase or another phase.
+function _M.access(conf) -- think about if this needs to be access phase or another phase.
 	local frank_endpoint = conf.frank_endpoint
 
 	ngx_req.read_body()
@@ -78,9 +78,9 @@ function _M.access(conf, ctx) -- think about if this needs to be access phase or
 			err = "unexpected response code: " .. res.status .. ": " .. res.reason
 		end
 
-		local transformed_body, err = res:read_body()
-		if err then
-			core.log.error(err)
+		local transformed_body, body_read_err = res:read_body()
+		if body_read_err then
+			core.log.error(body_read_err)
 		end
 
 		--maybe set headers from frank too?

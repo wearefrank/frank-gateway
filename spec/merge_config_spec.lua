@@ -211,6 +211,7 @@ describe("merge-config plugin", function()
 
 		plugin = require("apisix.plugins.merge-config")
 	end)
+	-- luacheck: ignore io open os
 	after_each(function()
 		io.open = real_io_open
 		os.execute = real_os_execute

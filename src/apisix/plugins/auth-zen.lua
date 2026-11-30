@@ -214,86 +214,37 @@ local function parse_pem_objects(client_cert_pem, client_key_pem)
 	return cert, pkey
 end
 
-function _M.access(conf, ctx)
-	local request_body = resolve_placeholders(conf.body, ctx)
-	local body_ok, body_err = core.schema.check(schema.properties.body, request_body) -- validate the resolved body against the schema
-	if not body_ok then
-		core.log.error("resolved AuthZEN request body is invalid (missing or unset placeholder?): ", body_err)
-		return 500
-	end
-	local params = {
-		method = "POST",
-		body = core.json.encode(request_body),
-		headers = {
-			["Content-Type"] = "application/json",
-		},
-		ssl_verify = conf.ssl_verify,
-	}
-	if conf.send_headers_to_authzen then
-		for _, name in ipairs(conf.send_headers_to_authzen) do
-			local value = core.request.header(ctx, name)
-			if value then
-				params.headers[name] = value
-			end
+local function set_pdp_auth(conf, params, ctx)
+	local auth_conf = conf.pdp_auth
+
+	if auth_conf.mode == "bearer" then
+		local token = resolve_placeholders(auth_conf.bearer_token, ctx)
+		if token == nil or token == "" then
+			core.log.error("pdp_auth.mode is bearer but pdp_auth.bearer_token resolved to empty")
+			return 500
 		end
+		local header_name = auth_conf.bearer_header or "Authorization"
+		local header_prefix = auth_conf.bearer_prefix or "Bearer "
+		params.headers[header_name] = header_prefix .. tostring(token)
 	end
-	if conf.x_request_id then
-		local request_id = resolve_placeholders(conf.x_request_id, ctx)
-		if request_id ~= nil then
-			params.headers["X-Request-ID"] = tostring(request_id)
+	if auth_conf.mtls and auth_conf.mtls.enabled then
+		local client_cert_pem = resolve_placeholders(auth_conf.mtls.client_cert, ctx)
+		local client_key_pem = resolve_placeholders(auth_conf.mtls.client_key, ctx)
+		if not client_cert_pem or not client_key_pem then
+			core.log.error("pdp_auth.mtls is enabled but client certificate or key is missing")
+			return 500
 		end
-	end
-
-	if conf.pdp_auth then
-		local auth_conf = conf.pdp_auth
-
-		if auth_conf.mode == "bearer" then
-			local token = resolve_placeholders(auth_conf.bearer_token, ctx)
-			if token == nil or token == "" then
-				core.log.error("pdp_auth.mode is bearer but pdp_auth.bearer_token resolved to empty")
-				return 500
-			end
-
-			local header_name = auth_conf.bearer_header or "Authorization"
-			local header_prefix = auth_conf.bearer_prefix or "Bearer "
-			params.headers[header_name] = header_prefix .. tostring(token)
+		local cert, pkey, parse_err = parse_pem_objects(client_cert_pem, client_key_pem)
+		if not cert then
+			core.log.error(parse_err)
+			return 500
 		end
-
-		if auth_conf.mtls and auth_conf.mtls.enabled then
-			local client_cert_pem = resolve_placeholders(auth_conf.mtls.client_cert, ctx)
-			local client_key_pem = resolve_placeholders(auth_conf.mtls.client_key, ctx)
-
-			if not client_cert_pem or not client_key_pem then
-				core.log.error("pdp_auth.mtls is enabled but client certificate or key is missing")
-				return 500
-			end
-
-			local cert, pkey, parse_err = parse_pem_objects(client_cert_pem, client_key_pem)
-			if not cert then
-				core.log.error(parse_err)
-				return 500
-			end
-
-			params.ssl_client_cert = cert
-			params.ssl_client_priv_key = pkey
-		end
+		params.ssl_client_cert = cert
+		params.ssl_client_priv_key = pkey
 	end
+end
 
-	local host = conf.host:gsub("/+$", "") -- remove trailing slashes from host if any
-	local path = conf.endpoint:gsub("^/*", "/") -- Also ensure endpoint starts with a single slash
-	local endpoint = host .. path
-
-	local httpc = http.new()
-	httpc:set_timeout(conf.timeout)
-
-	local res, err = httpc:request_uri(endpoint, params)
-
-	-- block by default when response is unavailable
-	if not res then
-		core.log.error("failed to process AuthZEN decision, err: ", err)
-		return 403
-	end
-
+local function handle_pdp_response(conf, ctx, res)
 	local req_id = res.headers["x-request-id"]
 	if req_id then
 		core.response.set_header("X-Request-ID", req_id)
@@ -337,6 +288,62 @@ function _M.access(conf, ctx)
 			end
 		end
 	end
+end
+
+function _M.access(conf, ctx)
+	local request_body = resolve_placeholders(conf.body, ctx)
+	local body_ok, body_err = core.schema.check(schema.properties.body, request_body) -- validate the resolved body against the schema
+	if not body_ok then
+		core.log.error("resolved AuthZEN request body is invalid (missing or unset placeholder?): ", body_err)
+		return 500
+	end
+	local params = {
+		method = "POST",
+		body = core.json.encode(request_body),
+		headers = {
+			["Content-Type"] = "application/json",
+		},
+		ssl_verify = conf.ssl_verify,
+	}
+	if conf.send_headers_to_authzen then
+		for _, name in ipairs(conf.send_headers_to_authzen) do
+			local value = core.request.header(ctx, name)
+			if value then
+				params.headers[name] = value
+			end
+		end
+	end
+
+	if conf.x_request_id then
+		local request_id = resolve_placeholders(conf.x_request_id, ctx)
+		if request_id ~= nil then
+			params.headers["X-Request-ID"] = tostring(request_id)
+		end
+	end
+
+	if conf.pdp_auth then
+		local auth_err_code = set_pdp_auth(conf, params, ctx)
+		if auth_err_code then
+			return auth_err_code
+		end
+	end
+
+	local host = conf.host:gsub("/+$", "") -- remove trailing slashes from host if any
+	local path = conf.endpoint:gsub("^/*", "/") -- Also ensure endpoint starts with a single slash
+	local endpoint = host .. path
+
+	local httpclient = http.new()
+	httpclient:set_timeout(conf.timeout)
+
+	local res, err = httpclient:request_uri(endpoint, params)
+
+	-- block by default when response is unavailable
+	if not res then
+		core.log.error("failed to process AuthZEN decision, err: ", err)
+		return 403
+	end
+
+	return handle_pdp_response(conf, ctx, res)
 end
 
 return _M
