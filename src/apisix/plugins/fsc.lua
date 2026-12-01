@@ -454,7 +454,7 @@ function _M.access(conf)
 	end
 end
 
-function _M.body_filter(ctx)
+function _M.body_filter(_, ctx)
 	local res_status_code = ngx.status
 	if res_status_code == 404 or res_status_code == 503 or res_status_code == 502 then
 		local error_response = core.json.encode(ctx.error_message)
@@ -463,7 +463,7 @@ function _M.body_filter(ctx)
 	end
 end
 
-function _M.header_filter(ctx)
+function _M.header_filter(_, ctx)
 	local res_status_code = ngx.status
 	if res_status_code == 503 then
 		ngx.status = 502

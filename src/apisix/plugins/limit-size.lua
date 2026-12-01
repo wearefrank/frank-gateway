@@ -98,7 +98,7 @@ local function check_body_response(allowed_bytes_size)
 	end
 end
 
-function _M.access(conf)
+function _M.access(conf, ctx)
 	if conf.request_limit == nil then
 		return
 	end
@@ -111,7 +111,7 @@ function _M.access(conf)
 	if conf.full_request then
 		err = check_full_request(allowed_bytes_size)
 	else
-		err = check_body_request(allowed_bytes_size)
+		err = check_body_request(ctx, allowed_bytes_size)
 	end
 
 	if err ~= nil then
