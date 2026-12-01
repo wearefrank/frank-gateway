@@ -1,0 +1,10 @@
+# MegaLinter configuration - https://megalinter.io/latest/config-file/
+ENABLE_LINTERS:
+  - LUA_SELENE
+
+# selene.toml references the custom standard libraries "ngx" and "busted",
+# which selene resolves relative to the directory it runs in, so copy the
+# definition files to the workspace root before linting.
+LUA_SELENE_PRE_COMMANDS:
+  - command: cp seleneDefinitions/ngx.yml seleneDefinitions/busted.yml .
+    cwd: workspace
