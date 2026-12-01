@@ -1,0 +1,16 @@
+# MegaLinter configuration - https://megalinter.io/latest/config-file/
+ENABLE_LINTERS:
+  - LUA_SELENE
+
+LUA_SELENE_CONFIG_FILE: selene.toml
+
+# Match the local selene setup (docker-compose-linter.yaml), which lints
+# src/ and patches/ but not the busted specs (yet).
+LUA_SELENE_FILTER_REGEX_EXCLUDE: (^|/)spec/
+
+# selene.toml references the custom standard libraries "ngx" and "busted",
+# which selene resolves relative to the directory it runs in, so copy the
+# definition files to the workspace root before linting.
+LUA_SELENE_PRE_COMMANDS:
+  - command: cp seleneDefinitions/ngx.yml seleneDefinitions/busted.yml .
+    cwd: workspace
