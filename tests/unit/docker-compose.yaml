@@ -1,0 +1,9 @@
+name: frank-gateway-unit
+
+services:
+  unit:
+    build:
+      context: ../..
+      dockerfile: tests/unit/Dockerfile
+    volumes:
+      - ../..:/frank-gateway:ro

@@ -39,8 +39,29 @@ jobs:
           sudo apt-get install -y lua5.1 luarocks
           sudo luarocks install busted
 
-      - name: Run Busted unit tests in /spec
-        run: busted spec
+      - name: Run per-module Busted unit tests
+        run: busted tests
+
+  test-nginx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Run per-module Test::Nginx integration tests
+        run: docker compose -f tests/integration/docker-compose.yaml up --build --abort-on-container-exit --exit-code-from test-nginx
+
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose -f tests/integration/docker-compose.yaml logs --no-color
+
+      - name: Tear down integration stack
+        if: always()
+        run: docker compose -f tests/integration/docker-compose.yaml down --volumes --remove-orphans
 
   compose-smoke:
     runs-on: ubuntu-latest

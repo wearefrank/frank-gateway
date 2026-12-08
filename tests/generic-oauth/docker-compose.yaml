@@ -53,11 +53,11 @@ services:
   lua-unit-test:
     build:
       context: ../../
-      dockerfile: spec/Dockerfile
+      dockerfile: tests/unit/Dockerfile
     volumes:
       - ../../:/frank-gateway
     working_dir: /frank-gateway
-    command: ["busted", "spec"]
+    command: ["busted", "tests/generic-oauth/unit"]
     networks:
       apisix:
 
