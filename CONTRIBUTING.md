@@ -181,13 +181,40 @@ For a more detailed explaination about the testing requirements for developping 
 
 ### Unit testing plugins
 
-Plugin logic is tested with [Busted](https://lunarmodules.github.io/busted/), a Lua unit testing framework, running inside a minimal Docker container. All spec files live in the `spec/` folder at the repository root alongside a shared `Dockerfile` that sets up the test runner.
+Plugin logic is tested with [Busted](https://lunarmodules.github.io/busted/). Each module owns `tests/<module>/unit/*_spec.lua` and `tests/<module>/integration/*.t`. Shared runners live in `tests/unit` and `tests/integration`; existing Bruno/example assets remain directly under their module directories. The `generic-oauth` and `oidc-client` directories retain their existing names for the `generic-oauth-client` and `openid-connect-client` plugins.
+Run every unit suite, or just one module, from the repository root:
 
+```sh
+docker compose -f tests/unit/docker-compose.yaml run --build --rm unit
+docker compose -f tests/unit/docker-compose.yaml run --rm unit busted tests/cert-auth/unit
+docker compose -f tests/unit/docker-compose.yaml down
+```
 
----
+With Lua/Busted installed locally, `busted tests` runs the same suites. `.busted` defines the source/patch module search paths. Existing per-module Compose `lua-unit-test` services now run only that module's unit tests.
 
 ### Bruno tests
 For manual API validation you can use the collection in `tests/bruno/bruno.json` (with suite requests under `tests/bruno/*`).
+
+### Test::Nginx integration tests
+
+Run the Docker-based [Test::Nginx](https://github.com/openresty/test-nginx) suite from the repository root (requires Docker Compose and Node.js):
+
+```sh
+node tests/integration/run.js
+```
+
+Each module starts in its own temporary Compose project, using its existing gateway YAML and dependencies. The runner waits for the required endpoints, runs its `.t` files, prints service logs on failure, and removes that project's containers and volumes. It starts its own nginx and sends requests through a freshly built Frank!Gateway. Add `.t` files under `tests/<module>/integration` and routes to that module's APISIX YAML; `Gateway.pm` provides the proxy setup and `GatewayLogs.pm` checks actual gateway stdout in a read-only shared volume.
+
+To run one or more modules:
+
+```sh
+node tests/integration/run.js stdout-logger
+node tests/integration/run.js oidc-client generic-oauth
+```
+
+OIDC and generic OAuth use the example Keycloak services; other modules use their existing example dependencies. FSC and token-client-common have their own configurations and use a local fixture service. The cert-auth and FSC cases cover missing credentials, not the full mTLS/FSC deployment. The merge-config cases exercise the routes generated from its real YAML fragments. `example-plugin.lua` is a non-executable template (it does not return a module), so it has no runnable test suite.
+
+CI runs the unit and Test::Nginx suites as blocking jobs. The release workflow reuses CI, so these checks also gate image publication. Existing Bruno integration suites remain separate and non-blocking.
 
 ### Local test run (all suites)
 For local automated testing across all plugin suites, run:

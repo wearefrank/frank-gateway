@@ -13,6 +13,21 @@ routes:
         log_format:
           ip: $ip
 
+  - id: 2
+    name: integration-extraction
+    uri: /integration-extraction
+    upstream_id: 1
+    plugins:
+      proxy-rewrite:
+        uri: /anything
+      response-extractor:
+        fields:
+          ip: "$.headers['X-Real-Ip']"
+      stdout-logger:
+        log_format:
+          request_id: "$http_x_test_id"
+          ip: "$ip"
+
 upstreams:
   - name: httpbun
     id: 1

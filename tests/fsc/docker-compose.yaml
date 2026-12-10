@@ -1,0 +1,25 @@
+services:
+  apisix:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    volumes:
+      - ./apisix.yaml:/usr/local/apisix/conf/apisix.yaml:ro
+      - ../integration/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+    networks:
+      - apisix
+
+  httpbun:
+    image: sharat87/httpbun:8cb6c4f90cf49eb4509e7ae699c27b9f85f383c5
+    networks:
+      - apisix
+
+  fixtures:
+    build:
+      context: ../..
+      dockerfile: tests/integration/fixtures/Dockerfile
+    networks:
+      - apisix
+
+networks:
+  apisix:
