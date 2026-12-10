@@ -4,7 +4,7 @@ This folder contains an testing setup for the AuthZEN-style NL-gov plugin
 
 ## What you get
 
-- A local policy decision point at `http://localhost:8180/v1/data/authzen/evaluation`.
+- A policy decision point at `http://authzen-policy-agent:8180/v1/data/authzen/evaluation`, available to services on the Compose network. Its port is not published to the host.
 - NL-gov style policy checks for citizen data access (purpose, LoA, role, scope, mTLS channel).
 - Health endpoint: `GET /healthz`.
 
@@ -61,7 +61,7 @@ $body = @'
 }
 '@
 
-Invoke-RestMethod -Method Post -Uri http://localhost:8180/v1/data/authzen/evaluation -ContentType 'application/json' -Body $body
+Invoke-RestMethod -Method Post -Uri http://authzen-policy-agent:8180/v1/data/authzen/evaluation -ContentType 'application/json' -Body $body
 ```
 
 Deny example (invalid purpose):
@@ -101,11 +101,11 @@ $body = @'
 }
 '@
 
-Invoke-RestMethod -Method Post -Uri http://localhost:8180/v1/data/authzen/evaluation -ContentType 'application/json' -Body $body
+Invoke-RestMethod -Method Post -Uri http://authzen-policy-agent:8180/v1/data/authzen/evaluation -ContentType 'application/json' -Body $body
 ```
 
 ## Notes for APISIX plugin testing
 
-- From within the compose network, use `http://authzen-policy-agent:8180/v1/data/authzen/evaluation`.
+- Run the example requests from a client attached to the Compose network; use `http://authzen-policy-agent:8180/v1/data/authzen/evaluation`.
 - Bruno requests are available in `tests/bruno/auth-zen`.
 - Python policy source is `tests/auth-zen/policy-agent/python/authzen_server.py`.

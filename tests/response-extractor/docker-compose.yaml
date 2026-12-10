@@ -53,6 +53,24 @@ services:
     networks:
       apisix:
 
+  integration-test:
+    image: frank-gateway-isolated-test-nginx:local
+    build:
+      context: ../../
+      dockerfile: tests/integration/Dockerfile
+    init: true
+    restart: "no"
+    command: ["sh", "/helpers/run-suite.sh", "response-extractor", "http://gateway:9080/integration-extraction", "200"]
+    depends_on:
+      - httpbun
+      - apisix
+    volumes:
+      - ../../tests:/tests:ro
+      - ../integration/lib:/helpers:ro
+      - apisix-logs:/gateway-logs:ro
+    networks:
+      - apisix
+
 volumes:
   opa_backup:
 

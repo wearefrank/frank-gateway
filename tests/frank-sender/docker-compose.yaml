@@ -41,8 +41,8 @@ services:
       instance.name: test-frank
       configurations.directory.autoLoad: true
     volumes:
-      - ./src/configurations/:/opt/frank/configurations/
-      - ./src/resources/:/opt/frank/resources/
+      - ./src/configurations/:/opt/frank/configurations/:ro
+      - ./src/resources/:/opt/frank/resources/:ro
     networks:
       apisix:
 
@@ -86,6 +86,25 @@ services:
   #   networks:
   #     apisix:
 
+
+  integration-test:
+    image: frank-gateway-isolated-test-nginx:local
+    build:
+      context: ../../
+      dockerfile: tests/integration/Dockerfile
+    init: true
+    restart: "no"
+    command: ["sh", "/helpers/run-suite.sh", "frank-sender", "http://gateway:9080/frank-sender", "200"]
+    depends_on:
+      - httpbun
+      - frank
+      - apisix
+    volumes:
+      - ../../tests:/tests:ro
+      - ../integration/lib:/helpers:ro
+      - apisix-logs:/gateway-logs:ro
+    networks:
+      - apisix
 
 networks:
   apisix:

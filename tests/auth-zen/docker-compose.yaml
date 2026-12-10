@@ -44,8 +44,6 @@ services:
       - ./policy-agent/python:/app:ro
     environment:
       PDP_AUTH_TOKEN: "test-pdp-secret-123"
-    ports:
-      - "8180:8180/tcp"
     networks:
       apisix:
 
@@ -71,6 +69,25 @@ services:
     restart: always
     networks:
       apisix:
+
+  integration-test:
+    image: frank-gateway-isolated-test-nginx:local
+    build:
+      context: ../../
+      dockerfile: tests/integration/Dockerfile
+    init: true
+    restart: "no"
+    command: ["sh", "/helpers/run-suite.sh", "auth-zen", "http://authzen-policy-agent:8180/health", "200", "http://gateway:9080/authzen/no-auth", "401"]
+    depends_on:
+      - httpbun
+      - authzen-policy-agent
+      - apisix
+    volumes:
+      - ../../tests:/tests:ro
+      - ../integration/lib:/helpers:ro
+      - apisix-logs:/gateway-logs:ro
+    networks:
+      - apisix
 
 networks:
   apisix:

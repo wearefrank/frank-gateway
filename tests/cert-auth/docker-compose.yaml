@@ -51,6 +51,24 @@ services:
       apisix:
 
 
+  integration-test:
+    image: frank-gateway-isolated-test-nginx:local
+    build:
+      context: ../../
+      dockerfile: tests/integration/Dockerfile
+    init: true
+    restart: "no"
+    command: ["sh", "/helpers/run-suite.sh", "cert-auth", "http://gateway:9080/anything", "401"]
+    depends_on:
+      - httpbun
+      - apisix
+    volumes:
+      - ../../tests:/tests:ro
+      - ../integration/lib:/helpers:ro
+      - apisix-logs:/gateway-logs:ro
+    networks:
+      - apisix
+
 networks:
   apisix:
     driver: bridge

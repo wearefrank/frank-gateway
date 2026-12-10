@@ -84,6 +84,25 @@ services:
   #     apisix:
 
 
+  integration-test:
+    image: frank-gateway-isolated-test-nginx:local
+    build:
+      context: ../../
+      dockerfile: tests/integration/Dockerfile
+    init: true
+    restart: "no"
+    command: ["sh", "/helpers/run-suite.sh", "oidc-client", "http://gateway:9080/any/oidc-correct", "200"]
+    depends_on:
+      - httpbun
+      - keycloak
+      - apisix
+    volumes:
+      - ../../tests:/tests:ro
+      - ../integration/lib:/helpers:ro
+      - apisix-logs:/gateway-logs:ro
+    networks:
+      - apisix
+
 networks:
   apisix:
     driver: bridge

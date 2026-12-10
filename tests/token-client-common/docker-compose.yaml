@@ -17,7 +17,26 @@ services:
   fixtures:
     build:
       context: ../..
-      dockerfile: tests/integration/fixtures/Dockerfile
+      dockerfile: tests/token-client-common/fixtures/Dockerfile
+    networks:
+      - apisix
+
+  integration-test:
+    image: frank-gateway-isolated-test-nginx:local
+    build:
+      context: ../../
+      dockerfile: tests/integration/Dockerfile
+    init: true
+    restart: "no"
+    command: ["sh", "/helpers/run-suite.sh", "token-client-common", "http://gateway:9080/generic-oauth/anything", "200"]
+    depends_on:
+      - httpbun
+      - fixtures
+      - apisix
+    volumes:
+      - ../../tests:/tests:ro
+      - ../integration/lib:/helpers:ro
+      - apisix-logs:/gateway-logs:ro
     networks:
       - apisix
 
