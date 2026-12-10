@@ -1,0 +1,85 @@
+routes:
+  - name: test-jwks
+    uri: /jwks-auth/jwks
+    methods: [GET]
+    plugins:
+      jwks-auth:
+        mode: publisher
+        keys:
+          - kid: test-key
+            public_key: ${{TEST_PUBLIC_KEY}}
+
+  - name: test-uncached-token
+    uri: /jwks-auth/uncached
+    plugins:
+      jwks-auth:
+        mode: client
+        token_endpoint: "https://mock-idp:8443/token?tenant=test"
+        client_id: test-client
+        private_key: ${{TEST_PRIVATE_KEY}}
+        kid: test-key
+        scope: "read test"
+        use_cache: false
+    upstream_id: 1
+
+  - name: test-cached-token
+    uri: /jwks-auth/cached
+    plugins:
+      jwks-auth:
+        mode: client
+        token_endpoint: "https://mock-idp:8443/token?tenant=test"
+        client_id: test-client
+        private_key: ${{TEST_PRIVATE_KEY}}
+        kid: test-key
+        scope: "read test"
+    upstream_id: 1
+
+  - name: test-unknown-key
+    uri: /jwks-auth/unknown-key
+    plugins:
+      jwks-auth:
+        mode: client
+        token_endpoint: "https://mock-idp:8443/token?tenant=test"
+        client_id: test-client
+        private_key: ${{TEST_PRIVATE_KEY}}
+        kid: unknown-key
+        scope: "read test"
+        use_cache: false
+    upstream_id: 1
+
+  - name: test-invalid-tls-host
+    uri: /jwks-auth/invalid-tls
+    plugins:
+      jwks-auth:
+        mode: client
+        token_endpoint: "https://wrong-idp:8443/token?tenant=test"
+        client_id: test-client
+        private_key: ${{TEST_PRIVATE_KEY}}
+        kid: test-key
+        scope: "read test"
+        use_cache: false
+    upstream_id: 1
+
+  - name: test-invalid-signature
+    uri: /jwks-auth/invalid-signature
+    plugins:
+      jwks-auth:
+        mode: client
+        token_endpoint: "https://mock-idp:8443/token?tenant=test"
+        client_id: test-client
+        private_key: ${{TEST_WRONG_PRIVATE_KEY}}
+        kid: test-key
+        scope: "read test"
+        use_cache: false
+    upstream_id: 1
+
+  - name: test-token-request-count
+    uri: /jwks-auth/stats
+    upstream_id: 1
+
+upstreams:
+  - id: 1
+    type: roundrobin
+    nodes:
+      "mock-idp:8080": 1
+#END
