@@ -5,8 +5,8 @@ local rand = require("resty.openssl.rand")
 local sha256 = require("resty.sha256")
 local base64 = require("ngx.base64")
 
-local plugin_name = "private-key-jwt-client"
-local schema = {
+local plugin_name = "jwks-auth"
+local client_schema = {
     type = "object",
     properties = {
         token_endpoint = {type = "string", minLength = 1, pattern = "^https://"},
@@ -18,9 +18,58 @@ local schema = {
         use_cache = {type = "boolean", default = true},
         timeout = {type = "integer", minimum = 1, maximum = 60000, default = 5000},
     },
-    encrypt_fields = {"private_key"},
     required = {"token_endpoint", "client_id", "private_key", "kid"},
     additionalProperties = false,
+}
+
+local publisher_schema = {
+    type = "object",
+    properties = {
+        keys = {
+            type = "array",
+            minItems = 1,
+            items = {
+                type = "object",
+                properties = {
+                    kid = {type = "string", minLength = 1},
+                    public_key = {type = "string", minLength = 1},
+                },
+                required = {"kid", "public_key"},
+                additionalProperties = false,
+            },
+        },
+    },
+    required = {"keys"},
+    additionalProperties = false,
+}
+
+local modes = {
+    client = client_schema,
+    publisher = publisher_schema,
+}
+
+local properties = {
+    mode = {type = "string", enum = {"client", "publisher"}},
+}
+
+for _, mode_schema in pairs(modes) do
+    for name, property in pairs(mode_schema.properties) do
+        local shared_property = {}
+        for key, value in pairs(property) do
+            if key ~= "default" then
+                shared_property[key] = value
+            end
+        end
+        properties[name] = shared_property
+    end
+end
+
+local schema = {
+    type = "object",
+    properties = properties,
+    required = {"mode"},
+    additionalProperties = false,
+    encrypt_fields = {"private_key"},
 }
 
 local _M = {
@@ -31,7 +80,39 @@ local _M = {
 }
 
 function _M.check_schema(conf)
-    return core.schema.check(schema, conf)
+    local ok, err = core.schema.check(schema, conf)
+    if not ok then
+        return ok, err
+    end
+
+    local mode_schema = modes[conf.mode]
+    if not mode_schema then
+        return false, "invalid jwks-auth mode"
+    end
+
+    local mode_conf = {}
+    for name, value in pairs(conf) do
+        if name ~= "mode" then
+            mode_conf[name] = value
+        end
+    end
+    ok, err = core.schema.check(mode_schema, mode_conf)
+    if not ok then
+        return ok, err
+    end
+    if conf.mode == "publisher" then
+        local seen = {}
+        for _, key in ipairs(mode_conf.keys) do
+            if seen[key.kid] then
+                return false, "JWKS key IDs must be unique"
+            end
+            seen[key.kid] = true
+        end
+    end
+    for name, value in pairs(mode_conf) do
+        conf[name] = value
+    end
+    return true
 end
 
 local function fail(message, err)
@@ -82,11 +163,11 @@ local function make_assertion(conf)
     return input .. "." .. base64.encode_base64url(signature)
 end
 
-function _M.access(conf, ctx)
+local function access_client(conf, ctx)
     local cache
     local cache_key
     if conf.use_cache ~= false then
-        cache = ngx.shared["private-key-jwt-client-cache"]
+        cache = ngx.shared["jwks-auth-cache"]
         if not cache then
             return fail("shared token cache is not configured")
         end
@@ -156,6 +237,57 @@ function _M.access(conf, ctx)
         end
     end
     core.request.set_header(ctx, "Authorization", "Bearer " .. result.access_token)
+end
+
+local function access_publisher(conf)
+    if ngx.req.get_method() ~= "GET" then
+        ngx.header["Allow"] = "GET"
+        return 405, {message = "Method not allowed"}
+    end
+
+    local keys = {}
+    for _, configured in ipairs(conf.keys) do
+        local key, err = pkey.new(configured.public_key, {format = "PEM", type = "pu"})
+        if not key then
+            core.log.error(plugin_name, ": invalid public key: ", err)
+            return 500, {message = "Unable to publish JWKS"}
+        end
+        local key_type = key:get_key_type()
+        local params, params_err = key:get_parameters()
+        if not key_type or key_type.sn ~= "rsaEncryption" or not params
+            or not params.n or not params.e then
+            core.log.error(plugin_name, ": invalid RSA public key: ", params_err or "invalid key")
+            return 500, {message = "Unable to publish JWKS"}
+        end
+        local n = params.n:to_binary()
+        local e = params.e:to_binary()
+        if not n or #n < 256 or (#n == 256 and n:byte(1) < 128) or not e or #e == 0 then
+            core.log.error(plugin_name, ": invalid RSA public key parameters")
+            return 500, {message = "Unable to publish JWKS"}
+        end
+        keys[#keys + 1] = {
+            kty = "RSA",
+            use = "sig",
+            alg = "RS256",
+            kid = configured.kid,
+            n = base64.encode_base64url(n),
+            e = base64.encode_base64url(e),
+        }
+    end
+    ngx.header["Cache-Control"] = "no-cache"
+    ngx.header["Content-Type"] = "application/json"
+    return 200, {keys = keys}
+end
+
+function _M.access(conf, ctx)
+    if conf.mode == "client" then
+        return access_client(conf, ctx)
+    end
+    if conf.mode == "publisher" then
+        return access_publisher(conf)
+    end
+    core.log.error(plugin_name, ": invalid mode")
+    return 500, {message = "Invalid jwks-auth configuration"}
 end
 
 return _M

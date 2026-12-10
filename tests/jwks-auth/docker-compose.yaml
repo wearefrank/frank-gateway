@@ -1,14 +1,16 @@
-name: frank-gateway-private-key-jwt-test
+name: frank-gateway-jwks-auth-test
 
 services:
   fixtures:
-    image: frank-gateway-private-key-jwt-test:local
+    image: frank-gateway-jwks-auth-test:local
     user: root
     entrypoint: ["/bin/sh", "/test/setup.sh"]
     volumes:
       - gateway-conf:/generated
       - ../../conf/config.yaml:/test/config.yaml:ro
+      - ../../src:/test/src:ro
       - ./apisix.yaml:/test/apisix.yaml:ro
+      - ./schema.lua:/test/schema.lua:ro
       - ./setup.sh:/test/setup.sh:ro
 
   mock-idp:
@@ -26,7 +28,7 @@ services:
           - wrong-idp
 
   apisix:
-    image: frank-gateway-private-key-jwt-test:local
+    image: frank-gateway-jwks-auth-test:local
     build:
       context: ../../
       dockerfile: Dockerfile

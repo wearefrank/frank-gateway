@@ -1,17 +1,19 @@
 routes:
   - name: test-jwks
-    uri: /private-key-jwt/jwks
+    uri: /jwks-auth/jwks
     methods: [GET]
     plugins:
-      jwks-publisher:
+      jwks-auth:
+        mode: publisher
         keys:
           - kid: test-key
             public_key: ${{TEST_PUBLIC_KEY}}
 
   - name: test-uncached-token
-    uri: /private-key-jwt/uncached
+    uri: /jwks-auth/uncached
     plugins:
-      private-key-jwt-client:
+      jwks-auth:
+        mode: client
         token_endpoint: "https://mock-idp:8443/token?tenant=test"
         client_id: test-client
         private_key: ${{TEST_PRIVATE_KEY}}
@@ -21,9 +23,10 @@ routes:
     upstream_id: 1
 
   - name: test-cached-token
-    uri: /private-key-jwt/cached
+    uri: /jwks-auth/cached
     plugins:
-      private-key-jwt-client:
+      jwks-auth:
+        mode: client
         token_endpoint: "https://mock-idp:8443/token?tenant=test"
         client_id: test-client
         private_key: ${{TEST_PRIVATE_KEY}}
@@ -32,9 +35,10 @@ routes:
     upstream_id: 1
 
   - name: test-unknown-key
-    uri: /private-key-jwt/unknown-key
+    uri: /jwks-auth/unknown-key
     plugins:
-      private-key-jwt-client:
+      jwks-auth:
+        mode: client
         token_endpoint: "https://mock-idp:8443/token?tenant=test"
         client_id: test-client
         private_key: ${{TEST_PRIVATE_KEY}}
@@ -44,9 +48,10 @@ routes:
     upstream_id: 1
 
   - name: test-invalid-tls-host
-    uri: /private-key-jwt/invalid-tls
+    uri: /jwks-auth/invalid-tls
     plugins:
-      private-key-jwt-client:
+      jwks-auth:
+        mode: client
         token_endpoint: "https://wrong-idp:8443/token?tenant=test"
         client_id: test-client
         private_key: ${{TEST_PRIVATE_KEY}}
@@ -56,9 +61,10 @@ routes:
     upstream_id: 1
 
   - name: test-invalid-signature
-    uri: /private-key-jwt/invalid-signature
+    uri: /jwks-auth/invalid-signature
     plugins:
-      private-key-jwt-client:
+      jwks-auth:
+        mode: client
         token_endpoint: "https://mock-idp:8443/token?tenant=test"
         client_id: test-client
         private_key: ${{TEST_WRONG_PRIVATE_KEY}}
@@ -68,7 +74,7 @@ routes:
     upstream_id: 1
 
   - name: test-token-request-count
-    uri: /private-key-jwt/stats
+    uri: /jwks-auth/stats
     upstream_id: 1
 
 upstreams:

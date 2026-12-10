@@ -1,10 +1,10 @@
-describe("private-key-jwt-client", function()
+describe("jwks-auth client mode", function()
     local plugin, conf, request, headers, store, logs, signed, payload, response, counter
 
     before_each(function()
         for _, name in ipairs({
             "apisix.core", "resty.http", "resty.openssl.pkey", "resty.openssl.rand",
-            "resty.sha256", "ngx.base64", "apisix.plugins.private-key-jwt-client",
+            "resty.sha256", "ngx.base64", "apisix.plugins.jwks-auth",
         }) do
             package.loaded[name] = nil
         end
@@ -89,7 +89,7 @@ describe("private-key-jwt-client", function()
         _G.ngx = {
             time = function() return 1000 end,
             encode_args = function(args) return args end,
-            shared = {["private-key-jwt-client-cache"] = {
+            shared = {["jwks-auth-cache"] = {
                 get = function(_, key) return store[key] and store[key].token end,
                 set = function(_, key, token, ttl)
                     store[key] = {token = token, ttl = ttl}
@@ -98,13 +98,14 @@ describe("private-key-jwt-client", function()
             }},
         }
         conf = {
+            mode = "client",
             token_endpoint = "https://idp.example/token?tenant=x",
             client_id = "client",
             private_key = "private",
             kid = "key-1",
             scope = "api.read",
         }
-        plugin = require("apisix.plugins.private-key-jwt-client")
+        plugin = require("apisix.plugins.jwks-auth")
     end)
 
     it("signs a fresh assertion and sends the OAuth form over verified TLS", function()

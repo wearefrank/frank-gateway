@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+resty -I /test/src -I /usr/local/apisix -I /usr/local/apisix/deps/share/lua/5.1 /test/schema.lua
+
 cp -R /usr/local/apisix/conf/. /generated/
 mkdir -p /generated/test
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \

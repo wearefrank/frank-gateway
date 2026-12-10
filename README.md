@@ -86,10 +86,10 @@ Custom plugins have been created for the Frank!Gateway, enhancing the functional
 - Flexible variant of the OIDC plugin
 - Supports configurable fields
 
-#### Private Key JWT Client and JWKS Publisher
+#### JWKS Auth
 - Authenticates to an OAuth token endpoint using a signed client assertion
 - Publishes the corresponding public keys from a gateway route
-- See the [configuration guide](docs/private-key-jwt-client-plugin/README.md)
+- See the [configuration guide](docs/jwks-auth/README.md)
 
 #### Limit Size
 - Blocks requests/responses that exceed a configured size

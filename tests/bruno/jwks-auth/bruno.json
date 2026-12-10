@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "name": "private-key-jwt-client",
+  "name": "jwks-auth",
   "type": "collection"
 }

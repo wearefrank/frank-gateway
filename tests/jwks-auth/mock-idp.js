@@ -25,7 +25,7 @@ https.createServer({
       throw new Error("invalid token request");
     }
 
-    const jwksResponse = await fetch("http://apisix:9080/private-key-jwt/jwks");
+    const jwksResponse = await fetch("http://apisix:9080/jwks-auth/jwks");
     if (!jwksResponse.ok) throw new Error("JWKS unavailable");
     const jwks = await jwksResponse.json();
     const assertion = form.get("client_assertion");
