@@ -7,6 +7,9 @@ suites=(
   soap-action-router stdout-logger token-client-common
 )
 
+echo "[INFO] Building the shared gateway and Test::Nginx images..."
+docker compose -f tests/auth-zen/docker-compose.yaml --profile test build integration-apisix integration-test
+
 for suite in "${suites[@]}"; do
   project="fg-integration-${suite}"
   compose=(
@@ -16,7 +19,16 @@ for suite in "${suites[@]}"; do
   )
 
   echo "===== ${suite} ====="
-  if "${compose[@]}" up --build --abort-on-container-exit --exit-code-from integration-test integration-test; then
+  case "$suite" in
+    fsc|token-client-common)
+      "${compose[@]}" build fixtures
+      ;;
+    jwt-client)
+      "${compose[@]}" build json-idp
+      ;;
+  esac
+
+  if "${compose[@]}" up --no-build --abort-on-container-exit --exit-code-from integration-test integration-test; then
     status=0
   else
     status=$?

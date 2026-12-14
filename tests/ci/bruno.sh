@@ -28,6 +28,10 @@ fi
 
 echo "[INFO] Discovered suites: ${discovered_suites[*]}"
 
+export FG_BRUNO_GATEWAY_IMAGE="frank-gateway-bruno-ci:local"
+echo "[INFO] Building the shared gateway image..."
+docker build -t "$FG_BRUNO_GATEWAY_IMAGE" "$REPO_ROOT"
+
 wait_http_ok_docker() {
   local network="$1"
   local url="$2"
@@ -68,14 +72,21 @@ for suite in "${discovered_suites[@]}"; do
 
   suite_failed=0
 
-  if ! docker compose --profile bruno up -d --build --force-recreate --pull missing; then
+  if [ "$suite" = "jwt-client" ]; then
+    if ! docker compose --profile bruno build json-idp; then
+      echo "[ERROR] Failed to build the JWT identity provider."
+      suite_failed=1
+    fi
+  fi
+
+  if [ "$suite_failed" -eq 0 ] && ! docker compose --profile bruno up -d --no-build --force-recreate --pull missing; then
     echo "[ERROR] Failed to start containers for ${suite}."
     suite_failed=1
   fi
 
   if [ "$suite_failed" -eq 0 ] && [ "$suite" = "regression-tests/multiline-cert-env" ]; then
     echo "[INFO] Validating APISIX CLI startup with multiline PEM values..."
-    if ! docker compose --profile cli-regression run --rm --no-deps apisix-cli-config-check; then
+    if ! docker compose --profile cli-regression run --no-build --rm --no-deps apisix-cli-config-check; then
       echo "[ERROR] APISIX CLI config validation failed for ${suite}."
       suite_failed=1
     fi
