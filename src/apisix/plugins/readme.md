@@ -65,7 +65,7 @@ For example, for an auth plugin:
 
 ### 1. Shared test-runner Dockerfile
 
-A single `spec/Dockerfile` installs Lua 5.1, LuaRocks and Busted. It is shared across all plugin test suites.
+A single `tests/unit/Dockerfile` installs Lua 5.1, LuaRocks and Busted. It is shared across all plugin test suites.
 
 ```dockerfile
 FROM alpine:3.20
@@ -82,33 +82,46 @@ RUN luarocks-5.1 install busted
 
 WORKDIR /frank-gateway
 
-CMD ["busted", "spec"]
+CMD ["busted", "tests"]
 ```
 
 ### 2. Add the `lua-unit-test` service to the plugin's `docker-compose.yaml`
 
-Each plugin has a compose file under `tests/<plugin-name>/docker-compose.yaml`. Add the following service to it. The `context` is the repository root so the `spec/Dockerfile` can be resolved and the entire repo is mounted into the container.
+Each plugin can have a compose file under `tests/<plugin-name>/docker-compose.yaml`. Add the following service to it. The `context` is the repository root so the shared Dockerfile and `.busted` configuration can be resolved.
 
 ```yaml
 lua-unit-test:
+  profiles: [test]
   build:
     context: ../../
-    dockerfile: spec/Dockerfile
+    dockerfile: tests/unit/Dockerfile
   volumes:
     - ../../:/frank-gateway
   working_dir: /frank-gateway
-  command: ["busted", "spec"]
+  command: ["busted", "tests/<plugin-name>/unit"]
   networks:
     apisix:
 ```
 
 ### 3. Spec file location and naming
 
-Place the spec file next to the other specs in `spec/`. Busted discovers files automatically by the `_spec.lua` suffix.
+Place unit tests under the module's `unit` directory and Test::Nginx tests under `integration`. Busted discovers files automatically by the `_spec.lua` suffix.
 
 ```
-spec/
-  my_plugin_spec.lua       ← unit tests live here
+tests/
+  my-plugin/
+    unit/
+      my_plugin_spec.lua
+    integration/
+      my-plugin.t
+  unit/
+    Dockerfile
+    docker-compose.yaml
+  integration/
+    Dockerfile
+    docker-compose.yaml
+    apisix.yaml
+    lib/
 src/
   apisix/plugins/
     my-plugin.lua
@@ -161,7 +174,20 @@ end)
 From the repository root:
 
 ```bash
-docker compose -f tests/<your-plugin>/docker-compose.yaml run --rm lua-unit-test
+docker compose -f tests/<your-plugin>/docker-compose.yaml --profile test run --build --rm lua-unit-test
 ```
 
-> ❗ This runs **all** `*_spec.lua` files found in the `spec/` folder, not only the tests for the plugin whose compose file you specified. A single run validates the entire unit-test suite.
+The per-module service runs only that module's unit tests. Run all unit suites with:
+
+```sh
+docker compose -f tests/unit/docker-compose.yaml run --build --rm unit
+```
+
+Run a module's Test::Nginx suite (including gateway stdout assertions) with:
+
+```sh
+docker compose -p fg-integration-stdout-logger -f tests/stdout-logger/docker-compose.yaml --profile test up --build --abort-on-container-exit --exit-code-from integration-test integration-test
+docker compose -p fg-integration-stdout-logger -f tests/stdout-logger/docker-compose.yaml --profile test down --volumes --remove-orphans
+```
+
+Replace `stdout-logger` in the Compose paths and project name with the module to test. Target `lua-unit-test` or `integration-test` explicitly when using the `test` profile. The `bruno` profile starts the manual API test stack. Test::Nginx cases use `use Gateway;` for the shared proxy configuration, or `GatewayLogs` for stdout assertions. Each suite uses its module's APISIX YAML and Compose dependencies in an isolated project. Bruno/example assets stay in their existing locations.

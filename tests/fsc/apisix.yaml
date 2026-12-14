@@ -1,0 +1,22 @@
+routes:
+  - id: 1
+    uri: /fsc/*
+    plugins:
+      fsc:
+        manager_public_key: unused-on-missing-token
+        fsc_group_id: integration-test
+        internal_cert_chain: unused-on-missing-token
+        internal_key: unused-on-missing-token
+        registration:
+          controller_uri: https://fixtures:8443
+          inway_address: https://gateway:9443
+          inway_name: integration
+    upstream_id: 1
+
+upstreams:
+  - id: 1
+    type: roundrobin
+    nodes:
+      "httpbun:80": 1
+
+#END

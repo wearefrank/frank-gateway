@@ -1,0 +1,4 @@
+routes:
+  - id: merged-route
+    uri: /merged
+    upstream_id: merged-upstream
