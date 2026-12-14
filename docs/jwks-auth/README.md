@@ -7,7 +7,7 @@
 - `client` authenticates the gateway to an OAuth 2.0 token endpoint using `private_key_jwt` and sends the resulting bearer token to the upstream.
 - `publisher` serves the corresponding public RSA keys as a JWKS for the authorization server to verify client assertions.
 
-The public JWKS route and the business route each need their own plugin configuration. The plugin has priority `0` in both modes.
+The public JWKS route and the business route each need their own plugin configuration. The plugin has priority `2550` in both modes.
 
 The implementation uses RS256 and OAuth client credentials.
 
