@@ -6,7 +6,7 @@ services:
       dockerfile: Dockerfile
     volumes:
       - ./apisix.yaml:/usr/local/apisix/conf/apisix.yaml:ro
-      - ../integration/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ../../conf/config.yaml:/usr/local/apisix/conf/config.yaml:ro
     networks:
       - apisix
 
