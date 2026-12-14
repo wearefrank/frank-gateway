@@ -9,7 +9,7 @@
 
 The public JWKS route and the business route each need their own plugin configuration. The plugin has priority `0` in both modes.
 
-The implementation uses RS256 and OAuth client credentials. Confirm that Wigo4it supports RS256, the assertion audience, and the required scopes when its non-production configuration becomes available. The new connection does not use mTLS; this does not change existing Socrates connections.
+The implementation uses RS256 and OAuth client credentials.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ In client mode, the plugin signs an assertion for each token request with `iss` 
 
 On success the plugin **replaces** the request's `Authorization` header with the acquired bearer token. Tokens with a usable `expires_in` greater than 30 seconds are cached for at most `expires_in - 30` seconds, capped at one day. Tokens without a usable lifetime are not cached. Cache entries are isolated by endpoint, client, signing key, key ID, audience and scope. Errors stop the request; assertions and tokens are not logged.
 
-In publisher mode, the plugin accepts GET and publishes only the public modulus and exponent for each configured key. It supports multiple keys for rotation. Set distinct `kid` values, publish the new public key before switching the signing key, and retain the old public key until the authorization server has refreshed its JWKS cache and the old assertions can no longer be used. Coordinate timing with Wigo4it.
+In publisher mode, the plugin accepts GET and publishes only the public modulus and exponent for each configured key. It supports multiple keys for rotation. Set distinct `kid` values, publish the new public key before switching the signing key, and retain the old public key until the authorization server has refreshed its JWKS cache and the old assertions can no longer be used.
 
 ## Configuration
 
@@ -56,7 +56,7 @@ Set `mode` to `client` or `publisher`. Each mode accepts only its own properties
 
 ### Example
 
-This is an APISIX standalone configuration example, not a live Socrates deployment. Add the environment variables using the Helm chart's `extraEnvVars`; obtain the private key from a Kubernetes `secretKeyRef`. Replace URLs, scopes and IDs after registration. Route the JWKS URL through a publicly reachable HTTPS ingress, separately from any authenticated business route.
+The following example configures a publisher route that serves the JWKS and a client route that authenticates requests to an upstream API. Supply the keys through environment variables, with the private key from a Kubernetes `secretKeyRef`, and replace the URLs, scope and client ID with the values from your registration. Route the JWKS URL through a publicly reachable HTTPS ingress, separately from any authenticated business route.
 
 ```yaml
 routes:
@@ -70,8 +70,8 @@ routes:
           - kid: "signing-key-1"
             public_key: ${{OAUTH_PUBLIC_KEY}}
 
-  - name: new-socrates-api
-    uri: /new-socrates/*
+  - name: protected-api
+    uri: /protected-api/*
     plugins:
       jwks-auth:
         mode: client
@@ -101,10 +101,10 @@ extraEnvVars:
         key: private.pem
 ```
 
-Ensure that `OAUTH_PUBLIC_KEY` contains the public key corresponding to that private key. Changing either key or the `kid` requires coordinated deployment and registration; a mismatch causes token requests to fail.
+Ensure that `OAUTH_PUBLIC_KEY` contains the public key corresponding to that private key.
 
 ## Local integration tests
 
 Run `docker compose -f tests/jwks-auth/docker-compose.yaml up -d --build`, then run the Bruno collection in `tests/bruno/jwks-auth` in sequence using the `local` environment. The collection is also included in `run-all-tests.bat`. Stop the test environment and remove its generated test keys with `docker compose -f tests/jwks-auth/docker-compose.yaml down --volumes`.
 
-The setup generates disposable RSA and TLS keys in a Docker volume. A mock HTTPS identity provider checks the assertion signature against the gateway's JWKS, claims and form fields; it also acts as the upstream. These fixtures are for local testing only, not Wigo4it credentials or endpoints.
+The setup generates disposable RSA and TLS keys in a Docker volume. A mock HTTPS identity provider checks the assertion signature against the gateway's JWKS, claims and form fields; it also acts as the upstream. These fixtures are for local testing only.

@@ -74,7 +74,7 @@ local schema = {
 
 local _M = {
     version = 0.1,
-    priority = 0,
+    priority = 2550,
     name = plugin_name,
     schema = schema,
 }
