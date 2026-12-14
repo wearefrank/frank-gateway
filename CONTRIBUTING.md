@@ -181,40 +181,37 @@ For a more detailed explaination about the testing requirements for developping 
 
 ### Unit testing plugins
 
-Plugin logic is tested with [Busted](https://lunarmodules.github.io/busted/). Each module owns `tests/<module>/unit/*_spec.lua` and `tests/<module>/integration/*.t`. Shared runners live in `tests/unit` and `tests/integration`; existing Bruno/example assets remain directly under their module directories. The `generic-oauth` and `oidc-client` directories retain their existing names for the `generic-oauth-client` and `openid-connect-client` plugins.
-Run every unit suite, or just one module, from the repository root:
+Plugin logic is tested with [Busted](https://lunarmodules.github.io/busted/). Each module owns `tests/<module>/unit/*_spec.lua` and `tests/<module>/integration/*.t`, and its Compose file defines test services using the shared runners. Existing Bruno/example assets remain directly under their module directories. The `generic-oauth` and `oidc-client` directories retain their existing names for the `generic-oauth-client` and `openid-connect-client` plugins.
+Run a module's unit tests, or all unit suites, from the repository root:
 
 ```sh
+docker compose -f tests/cert-auth/docker-compose.yaml --profile test run --build --rm lua-unit-test
 docker compose -f tests/unit/docker-compose.yaml run --build --rm unit
-docker compose -f tests/unit/docker-compose.yaml run --rm unit busted tests/cert-auth/unit
-docker compose -f tests/unit/docker-compose.yaml down
 ```
 
-With Lua/Busted installed locally, `busted tests` runs the same suites. `.busted` defines the source/patch module search paths. Existing per-module Compose `lua-unit-test` services now run only that module's unit tests.
+With Lua/Busted installed locally, `busted tests` runs the same suites. `.busted` defines the source/patch module search paths. Each per-module Compose `lua-unit-test` service runs only that module's unit tests.
 
 ### Bruno tests
-For manual API validation you can use the collection in `tests/bruno/bruno.json` (with suite requests under `tests/bruno/*`).
+For manual API validation you can use the collection in `tests/bruno/bruno.json` (with suite requests under `tests/bruno/*`). Start a module's manual stack with `docker compose -f tests/cert-auth/docker-compose.yaml --profile bruno up -d`, and stop it with the same command ending in `down`.
 
 ### Test::Nginx integration tests
 
-Run the Docker-based [Test::Nginx](https://github.com/openresty/test-nginx) suite from the repository root (requires Docker Compose and Node.js):
+Run a module's Docker-based [Test::Nginx](https://github.com/openresty/test-nginx) suite from the repository root (requires Docker Compose):
 
 ```sh
-node tests/integration/run.js
+docker compose -p fg-integration-fsc -f tests/fsc/docker-compose.yaml --profile test up --build --abort-on-container-exit --exit-code-from integration-test integration-test
+docker compose -p fg-integration-fsc -f tests/fsc/docker-compose.yaml --profile test down --volumes --remove-orphans
 ```
 
-Each module starts in its own temporary Compose project, using its existing gateway YAML and dependencies. The runner waits for the required endpoints, runs its `.t` files, prints service logs on failure, and removes that project's containers and volumes. It starts its own nginx and sends requests through a freshly built Frank!Gateway. Add `.t` files under `tests/<module>/integration` and routes to that module's APISIX YAML; `Gateway.pm` provides the proxy setup and `GatewayLogs.pm` checks actual gateway stdout in a read-only shared volume.
+Replace `fsc` in the Compose paths and project name with the module to test. The `test` profile contains both automated test services; target `lua-unit-test` or `integration-test` explicitly to run them separately. The `integration-test` service starts the module's dependencies, waits for its readiness checks, and runs its `.t` files. Run the `down` command afterward to remove the module's containers and volumes. Add tests under `tests/<module>/integration` and routes to that module's APISIX YAML; `Gateway.pm` provides the proxy setup and `GatewayLogs.pm` checks actual gateway stdout in a read-only shared volume.
 
-To run one or more modules:
+Gateway builds reuse the dependency layers when plugin source, patches, or configuration change. Plugin source is also mounted into the integration gateway for local testing.
 
-```sh
-node tests/integration/run.js stdout-logger
-node tests/integration/run.js oidc-client generic-oauth
-```
-
-OIDC and generic OAuth use the example Keycloak services; other modules use their existing example dependencies. FSC and token-client-common have their own configurations and use a local fixture service. The cert-auth and FSC cases cover missing credentials, not the full mTLS/FSC deployment. The merge-config cases exercise the routes generated from its real YAML fragments. `example-plugin.lua` is a non-executable template (it does not return a module), so it has no runnable test suite.
+OIDC and generic OAuth use the example Keycloak services; other modules use their existing example dependencies. FSC and token-client-common use the shared gateway configuration, their own routes, and separate local fixture services. The cert-auth and FSC cases cover missing credentials, not the full mTLS/FSC deployment. The merge-config cases exercise the routes generated from its real YAML fragments. `example-plugin.lua` is a non-executable template (it does not return a module), so it has no runnable test suite.
 
 CI runs the unit and Test::Nginx suites as blocking jobs. The release workflow reuses CI, so these checks also gate image publication. Existing Bruno integration suites remain separate and non-blocking.
+The CI runner scripts are in `tests/ci`.
+The integration and Bruno jobs build all shared and fixture images in separate preparation steps using `tests/ci/build-integration.sh` and `tests/ci/build-bruno.sh`. Their test runners only start the prepared images with `--no-build`; they do not build images between plugin suites.
 
 ### Local test run (all suites)
 For local automated testing across all plugin suites, run:
@@ -223,7 +220,7 @@ For local automated testing across all plugin suites, run:
 run-all-tests.bat
 ```
 
-This script starts each test suite environment, executes the Bruno tests, and writes JUnit reports to `tests/bruno/results`.
+This script builds the local gateway image once, reuses it across the test suite environments, executes the Bruno tests, and writes JUnit reports to `tests/bruno/results`. It also builds the JWT identity-provider fixture separately.
 
 ### FSC 
 The FSC plugin:
