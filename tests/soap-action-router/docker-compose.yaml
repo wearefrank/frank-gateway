@@ -18,10 +18,11 @@
 name: frank-gateway # Name of the parent container
 services:
   apisix:
+    profiles: [bruno]
     build:
       context: ../../
       dockerfile: Dockerfile
-    image: ghcr.io/wearefrank/frank-gateway:master
+    image: ${FG_BRUNO_GATEWAY_IMAGE:-ghcr.io/wearefrank/frank-gateway:master}
     
     restart: always
     volumes:
@@ -39,6 +40,7 @@ services:
 
       
   httpbun:
+    profiles: [bruno, test]
     image: sharat87/httpbun:latest
     restart: always
     networks:
@@ -67,7 +69,43 @@ services:
   #   networks:
   #     apisix:
 
+  lua-unit-test:
+    profiles: [test]
+    build:
+      context: ../../
+      dockerfile: tests/unit/Dockerfile
+    volumes:
+      - ../../:/frank-gateway
+    working_dir: /frank-gateway
+    command: ["busted", "tests/soap-action-router/unit"]
+    networks:
+      apisix:
+
+  integration-apisix:
+    extends:
+      service: apisix
+    profiles: !override [test]
+    image: frank-gateway-isolated-integration:local
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      APISIX_WORKER_PROCESSES: "2"
+    ports: !reset []
+    entrypoint:
+      - bash
+      - -c
+      - exec /docker-entrypoint.sh docker-start > >(tee /usr/local/apisix/logs/gateway-stdout.log)
+    volumes:
+      - ../../src:/usr/local/apisix/custom-plugins:ro
+      - apisix-logs:/usr/local/apisix/logs
+    networks:
+      apisix:
+        aliases: [gateway]
+
   integration-test:
+    profiles: [test]
     image: frank-gateway-isolated-test-nginx:local
     build:
       context: ../../
@@ -77,13 +115,16 @@ services:
     command: ["sh", "/helpers/run-suite.sh", "soap-action-router", "http://gateway:9080/soap/myservice", "403"]
     depends_on:
       - httpbun
-      - apisix
+      - integration-apisix
     volumes:
       - ../../tests:/tests:ro
       - ../integration/lib:/helpers:ro
       - apisix-logs:/gateway-logs:ro
     networks:
       - apisix
+
+volumes:
+  apisix-logs:
 
 networks:
   apisix:

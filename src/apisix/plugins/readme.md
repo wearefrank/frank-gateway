@@ -91,6 +91,7 @@ Each plugin can have a compose file under `tests/<plugin-name>/docker-compose.ya
 
 ```yaml
 lua-unit-test:
+  profiles: [test]
   build:
     context: ../../
     dockerfile: tests/unit/Dockerfile
@@ -173,7 +174,7 @@ end)
 From the repository root:
 
 ```bash
-docker compose -f tests/<your-plugin>/docker-compose.yaml run --rm lua-unit-test
+docker compose -f tests/<your-plugin>/docker-compose.yaml --profile test run --build --rm lua-unit-test
 ```
 
 The per-module service runs only that module's unit tests. Run all unit suites with:
@@ -182,11 +183,11 @@ The per-module service runs only that module's unit tests. Run all unit suites w
 docker compose -f tests/unit/docker-compose.yaml run --build --rm unit
 ```
 
-Run all Test::Nginx suites (including gateway stdout assertions) with:
+Run a module's Test::Nginx suite (including gateway stdout assertions) with:
 
 ```sh
-docker compose -f tests/integration/docker-compose.yaml up --build --abort-on-container-exit --exit-code-from test-nginx
-docker compose -f tests/integration/docker-compose.yaml down -v
+docker compose -p fg-integration-stdout-logger -f tests/stdout-logger/docker-compose.yaml --profile test up --build --abort-on-container-exit --exit-code-from integration-test integration-test
+docker compose -p fg-integration-stdout-logger -f tests/stdout-logger/docker-compose.yaml --profile test down --volumes --remove-orphans
 ```
 
-Test::Nginx cases use `use Gateway;` for the shared proxy configuration, or `GatewayLogs` for stdout assertions. Add module routes and fixture configuration to `tests/integration/apisix.yaml`. Bruno/example assets stay in their existing locations.
+Replace `stdout-logger` in the Compose paths and project name with the module to test. Target `lua-unit-test` or `integration-test` explicitly when using the `test` profile. The `bruno` profile starts the manual API test stack. Test::Nginx cases use `use Gateway;` for the shared proxy configuration, or `GatewayLogs` for stdout assertions. Each suite uses its module's APISIX YAML and Compose dependencies in an isolated project. Bruno/example assets stay in their existing locations.

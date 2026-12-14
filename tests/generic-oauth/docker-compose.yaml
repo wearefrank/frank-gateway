@@ -17,7 +17,8 @@
 name: frank-gateway-generic-oauth-client-test # Name of the parent container
 services:
   apisix:
-    image: ghcr.io/wearefrank/frank-gateway:master
+    profiles: [bruno]
+    image: ${FG_BRUNO_GATEWAY_IMAGE:-ghcr.io/wearefrank/frank-gateway:master}
     build:
       context: ../../
       dockerfile: Dockerfile
@@ -33,12 +34,14 @@ services:
       apisix:
   
   httpbun:
+    profiles: [bruno, test]
     image: sharat87/httpbun:fd75552c42e61cf61e578e4459da372754596f08
     restart: always
     networks:
       apisix:
 
   keycloak:
+    profiles: [bruno, test]
     image: quay.io/keycloak/keycloak:24.0.3
     command: "start-dev --http-port=9081 --import-realm --verbose"
     volumes:
@@ -51,6 +54,7 @@ services:
       apisix:
     
   lua-unit-test:
+    profiles: [test]
     build:
       context: ../../
       dockerfile: tests/unit/Dockerfile
@@ -84,7 +88,31 @@ services:
   #     apisix:
 
 
+  integration-apisix:
+    extends:
+      service: apisix
+    profiles: !override [test]
+    image: frank-gateway-isolated-integration:local
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      APISIX_WORKER_PROCESSES: "2"
+    ports: !reset []
+    entrypoint:
+      - bash
+      - -c
+      - exec /docker-entrypoint.sh docker-start > >(tee /usr/local/apisix/logs/gateway-stdout.log)
+    volumes:
+      - ../../src:/usr/local/apisix/custom-plugins:ro
+      - apisix-logs:/usr/local/apisix/logs
+    networks:
+      apisix:
+        aliases: [gateway]
+
   integration-test:
+    profiles: [test]
     image: frank-gateway-isolated-test-nginx:local
     build:
       context: ../../
@@ -95,13 +123,16 @@ services:
     depends_on:
       - httpbun
       - keycloak
-      - apisix
+      - integration-apisix
     volumes:
       - ../../tests:/tests:ro
       - ../integration/lib:/helpers:ro
       - apisix-logs:/gateway-logs:ro
     networks:
       - apisix
+
+volumes:
+  apisix-logs:
 
 networks:
   apisix:

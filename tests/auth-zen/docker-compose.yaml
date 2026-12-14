@@ -18,7 +18,8 @@
 name: frank-gateway-auth-zen # Name of the parent container
 services:
   apisix:
-    image: frank-gateway:local
+    profiles: [bruno]
+    image: ${FG_BRUNO_GATEWAY_IMAGE:-frank-gateway:local}
     build:
       context: ../../
       dockerfile: Dockerfile
@@ -34,6 +35,7 @@ services:
       apisix:
 
   authzen-policy-agent:
+    profiles: [bruno, test]
     image: python:3.12-alpine
     restart: always
     command:
@@ -48,6 +50,7 @@ services:
       apisix:
 
   open-ftv-pdp:
+    profiles: [bruno]
     # Mirror of the upstream GitLab image; see mirrors/open-ftv-pdp/Dockerfile
     image: "ghcr.io/wearefrank/mirror-open-ftv-pdp:v0.1.0"
     restart: always
@@ -65,12 +68,49 @@ services:
       apisix:
 
   httpbun:
+    profiles: [bruno, test]
     image: sharat87/httpbun:latest
     restart: always
     networks:
       apisix:
 
+  lua-unit-test:
+    profiles: [test]
+    build:
+      context: ../../
+      dockerfile: tests/unit/Dockerfile
+    volumes:
+      - ../../:/frank-gateway
+    working_dir: /frank-gateway
+    command: ["busted", "tests/auth-zen/unit"]
+    networks:
+      apisix:
+
+  integration-apisix:
+    extends:
+      service: apisix
+    profiles: !override [test]
+    image: frank-gateway-isolated-integration:local
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      APISIX_WORKER_PROCESSES: "2"
+    ports: !reset []
+    entrypoint:
+      - bash
+      - -c
+      - exec /docker-entrypoint.sh docker-start > >(tee /usr/local/apisix/logs/gateway-stdout.log)
+    volumes:
+      - ../../src:/usr/local/apisix/custom-plugins:ro
+      - apisix-logs:/usr/local/apisix/logs
+    networks:
+      apisix:
+        aliases: [gateway]
+
   integration-test:
+    profiles: [test]
     image: frank-gateway-isolated-test-nginx:local
     build:
       context: ../../
@@ -81,13 +121,16 @@ services:
     depends_on:
       - httpbun
       - authzen-policy-agent
-      - apisix
+      - integration-apisix
     volumes:
       - ../../tests:/tests:ro
       - ../integration/lib:/helpers:ro
       - apisix-logs:/gateway-logs:ro
     networks:
       - apisix
+
+volumes:
+  apisix-logs:
 
 networks:
   apisix:

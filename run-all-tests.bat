@@ -45,6 +45,19 @@ if defined BRUNO_DOCKER_NETWORK (
 )
 echo [INFO] Bruno environment: %BRUNO_ENV%
 
+:select_gateway_image
+set "FG_BRUNO_GATEWAY_IMAGE=frank-gateway-bruno-run-%RANDOM%-%RANDOM%:local"
+docker image inspect "%FG_BRUNO_GATEWAY_IMAGE%" >nul 2>nul
+if not errorlevel 1 goto :select_gateway_image
+
+echo [INFO] Building the gateway image once for all suites...
+docker build -t "%FG_BRUNO_GATEWAY_IMAGE%" .
+if errorlevel 1 (
+    echo [ERROR] Failed to build the gateway image.
+    popd
+    exit /b 1
+)
+
 set /a TOTAL=0
 set /a PASSED=0
 set /a FAILED=0
@@ -82,6 +95,9 @@ if defined FAILED_LIST (
 )
 echo ========================================
 
+docker image rm "%FG_BRUNO_GATEWAY_IMAGE%" >nul
+if errorlevel 1 echo [WARN] Failed to remove the temporary gateway image tag.
+
 popd
 if %FAILED% gtr 0 exit /b 1
 exit /b 0
@@ -105,8 +121,18 @@ if errorlevel 1 (
 set "DIR_PUSHED=1"
 if defined RUN_ALL_TESTS_TRACE echo [TRACE] Entered tests\%SUITE%
 
+if /I "%SUITE%"=="jwt-client" (
+    echo [INFO] Building the JWT identity provider...
+    docker compose --profile bruno build json-idp
+    if errorlevel 1 (
+        echo [ERROR] Failed to build the JWT identity provider.
+        set "SUITE_FAILED=1"
+        goto :run_suite_finish
+    )
+)
+
 echo [INFO] Starting containers...
-docker compose up -d --build --force-recreate
+docker compose --profile bruno up -d --no-build --force-recreate
 if errorlevel 1 (
     echo [ERROR] Failed to start containers for %SUITE%.
     set "SUITE_FAILED=1"
@@ -153,7 +179,7 @@ if errorlevel 1 (
 :run_suite_finish
 if "%DIR_PUSHED%"=="1" (
     echo [INFO] Stopping containers...
-    docker compose down --remove-orphans
+    docker compose --profile bruno down --remove-orphans
     if errorlevel 1 echo [WARN] Failed to fully stop containers for %SUITE%.
     popd
 )
@@ -199,7 +225,7 @@ exit /b 0
 set "SUITE_DOCKER_NETWORK="
 set "APISIX_CONTAINER_ID="
 set "APISIX_CONTAINER_IP="
-for /f %%i in ('docker compose ps -q apisix 2^>nul') do set "APISIX_CONTAINER_ID=%%i"
+for /f %%i in ('docker compose --profile bruno ps -q apisix 2^>nul') do set "APISIX_CONTAINER_ID=%%i"
 if not defined APISIX_CONTAINER_ID exit /b 1
 for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "$container = docker inspect '%APISIX_CONTAINER_ID%' | ConvertFrom-Json; $network = $container[0].NetworkSettings.Networks.PSObject.Properties | Select-Object -First 1; if (-not $network) { exit 1 }; [Console]::WriteLine($network.Name); [Console]::WriteLine($network.Value.IPAddress)"`) do (
     if not defined SUITE_DOCKER_NETWORK (

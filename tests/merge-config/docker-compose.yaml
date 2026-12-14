@@ -18,7 +18,8 @@
 name: frank-gateway-merge-config-tests # Name of the parent container
 services:
   apisix:
-    image: frank-gateway:local
+    profiles: [bruno]
+    image: ${FG_BRUNO_GATEWAY_IMAGE:-frank-gateway:local}
     build:
       context: ../../
       dockerfile: Dockerfile
@@ -34,12 +35,49 @@ services:
     environment: {}
       
   httpbun:
+    profiles: [bruno, test]
     image: sharat87/httpbun:latest
     restart: always
     networks:
       apisix:
 
+  lua-unit-test:
+    profiles: [test]
+    build:
+      context: ../../
+      dockerfile: tests/unit/Dockerfile
+    volumes:
+      - ../../:/frank-gateway
+    working_dir: /frank-gateway
+    command: ["busted", "tests/merge-config/unit"]
+    networks:
+      apisix:
+
+  integration-apisix:
+    extends:
+      service: apisix
+    profiles: !override [test]
+    image: frank-gateway-isolated-integration:local
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      APISIX_WORKER_PROCESSES: "2"
+    ports: !reset []
+    entrypoint:
+      - bash
+      - -c
+      - exec /docker-entrypoint.sh docker-start > >(tee /usr/local/apisix/logs/gateway-stdout.log)
+    volumes:
+      - ../../src:/usr/local/apisix/custom-plugins:ro
+      - apisix-logs:/usr/local/apisix/logs
+    networks:
+      apisix:
+        aliases: [gateway]
+
   integration-test:
+    profiles: [test]
     image: frank-gateway-isolated-test-nginx:local
     build:
       context: ../../
@@ -49,13 +87,16 @@ services:
     command: ["sh", "/helpers/run-suite.sh", "merge-config", "http://gateway:9080/from-config1", "200", "http://gateway:9080/from-config2", "200"]
     depends_on:
       - httpbun
-      - apisix
+      - integration-apisix
     volumes:
       - ../../tests:/tests:ro
       - ../integration/lib:/helpers:ro
       - apisix-logs:/gateway-logs:ro
     networks:
       - apisix
+
+volumes:
+  apisix-logs:
 
 networks:
   apisix:
