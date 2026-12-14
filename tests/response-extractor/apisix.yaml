@@ -22,7 +22,7 @@ routes:
         uri: /anything
       response-extractor:
         fields:
-          ip: "$.headers['X-Real-Ip']"
+          ip: "$.headers['X-Test-Ip']"
       stdout-logger:
         log_format:
           request_id: "$http_x_test_id"

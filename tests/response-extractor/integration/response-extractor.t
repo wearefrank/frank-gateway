@@ -12,9 +12,9 @@ __DATA__
 --- request
 GET /integration-extraction
 --- more_headers
-X-Real-Ip: 192.0.2.10
+X-Test-Ip: 192.0.2.10
 --- error_code: 200
---- response_body_like: 192.0.2.10
+--- response_body_like: "X-Test-Ip":\s*"192\.0\.2\.10"
 --- expected_log_body eval
 {
     request_id => '$test_id',
