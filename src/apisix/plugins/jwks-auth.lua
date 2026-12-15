@@ -120,7 +120,7 @@ local function fail(message, err)
 	return 502, { message = "Unable to obtain upstream access token" }
 end
 
-local function make_assertion(conf)
+local function get_private_key(conf)
 	local key, err = pkey.new(conf.private_key, { format = "PEM", type = "pr" })
 	if not key then
 		return nil, "invalid private key: " .. (err or "unknown error")
@@ -137,7 +137,14 @@ local function make_assertion(conf)
 	if not modulus or #modulus < 256 or (#modulus == 256 and modulus:byte(1) < 128) then
 		return nil, "RSA modulus must be at least 2048 bits: " .. (modulus_err or "invalid key")
 	end
+	return key, nil
+end
 
+local function make_assertion(conf)
+	local key, key_err = get_private_key(conf)
+	if not key or key_err then
+		return nil, "invalid private key: " .. (key_err or "unknown error")
+	end
 	local random, random_err = rand.bytes(32, true)
 	if not random then
 		return nil, "cannot generate assertion ID: " .. (random_err or "unknown error")
@@ -163,44 +170,33 @@ local function make_assertion(conf)
 	return input .. "." .. base64.encode_base64url(signature)
 end
 
-local function access_client(conf, ctx)
-	local cache
-	local cache_key
-	if conf.use_cache ~= false then
-		cache = ngx.shared["jwks-auth-cache"]
-		if not cache then
-			return fail("shared token cache is not configured")
-		end
-		local identity = core.json.encode({
-			conf.token_endpoint,
-			conf.client_id,
-			conf.private_key,
-			conf.kid,
-			conf.audience or conf.token_endpoint,
-			conf.scope or "",
-		})
-		if not identity then
-			return fail("cannot encode cache identity")
-		end
-		local hash = sha256:new()
-		if not hash or not hash:update(identity) then
-			return fail("cannot hash cache identity")
-		end
-		local digest = hash:final()
-		if not digest then
-			return fail("cannot hash cache identity")
-		end
-		cache_key = base64.encode_base64url(digest)
-		local token = cache:get(cache_key)
-		if token then
-			core.request.set_header(ctx, "Authorization", "Bearer " .. token)
-			return
-		end
+local function make_cache_key(conf)
+	local identity = core.json.encode({
+		conf.token_endpoint,
+		conf.client_id,
+		conf.private_key,
+		conf.kid,
+		conf.audience or conf.token_endpoint,
+		conf.scope or "",
+	})
+	if not identity then
+		return nil, "cannot encode cache identity"
 	end
+	local hash = sha256:new()
+	if not hash or not hash:update(identity) then
+		return nil, "cannot hash cache identity"
+	end
+	local digest = hash:final()
+	if not digest then
+		return nil, "cannot hash cache identity"
+	end
+	return base64.encode_base64url(digest)
+end
 
+local function request_token(conf)
 	local assertion, assertion_err = make_assertion(conf)
 	if not assertion then
-		return fail("assertion creation failed", assertion_err)
+		return nil, "assertion creation failed", assertion_err
 	end
 
 	local args = {
@@ -219,10 +215,10 @@ local function access_client(conf, ctx)
 		ssl_verify = true,
 	})
 	if not res then
-		return fail("token request failed", err)
+		return nil, "token request failed", err
 	end
 	if res.status ~= 200 then
-		return fail("token endpoint returned HTTP " .. res.status)
+		return nil, "token endpoint returned HTTP " .. res.status
 	end
 
 	local result = core.json.decode(res.body)
@@ -233,18 +229,77 @@ local function access_client(conf, ctx)
 		or type(result.token_type) ~= "string"
 		or result.token_type:lower() ~= "bearer"
 	then
-		return fail("token endpoint returned an invalid bearer token response")
+		return nil, "token endpoint returned an invalid bearer token response"
 	end
-	if cache then
-		local ttl = tonumber(result.expires_in)
-		if ttl and ttl > 30 and ttl == ttl and ttl < math.huge then
-			local ok, cache_err = cache:set(cache_key, result.access_token, math.min(ttl - 30, 86400))
-			if not ok then
-				core.log.error(plugin_name, ": cannot cache token: ", cache_err)
-			end
+	return result
+end
+
+local function cache_token(cache, cache_key, result)
+	local ttl = tonumber(result.expires_in)
+	if ttl and ttl > 30 and ttl == ttl and ttl < math.huge then
+		local ok, cache_err = cache:set(cache_key, result.access_token, math.min(ttl - 30, 86400))
+		if not ok then
+			core.log.error(plugin_name, ": cannot cache token: ", cache_err)
 		end
 	end
+end
+
+local function access_client(conf, ctx)
+	local cache
+	local cache_key
+	if conf.use_cache ~= false then
+		cache = ngx.shared["jwks-auth-cache"]
+		if not cache then
+			return fail("shared token cache is not configured")
+		end
+		local cache_err
+		cache_key, cache_err = make_cache_key(conf)
+		if not cache_key then
+			return fail(cache_err)
+		end
+		local token = cache:get(cache_key)
+		if token then
+			core.request.set_header(ctx, "Authorization", "Bearer " .. token)
+			return
+		end
+	end
+
+	local result, message, err = request_token(conf)
+	if not result then
+		return fail(message, err)
+	end
+	if cache then
+		cache_token(cache, cache_key, result)
+	end
 	core.request.set_header(ctx, "Authorization", "Bearer " .. result.access_token)
+end
+
+local function make_public_jwk(configured)
+	local key, err = pkey.new(configured.public_key, { format = "PEM", type = "pu" })
+	if not key then
+		core.log.error(plugin_name, ": invalid public key: ", err)
+		return nil
+	end
+	local key_type = key:get_key_type()
+	local params, params_err = key:get_parameters()
+	if not key_type or key_type.sn ~= "rsaEncryption" or not params or not params.n or not params.e then
+		core.log.error(plugin_name, ": invalid RSA public key: ", params_err or "invalid key")
+		return nil
+	end
+	local n = params.n:to_binary()
+	local e = params.e:to_binary()
+	if not n or #n < 256 or (#n == 256 and n:byte(1) < 128) or not e or #e == 0 then
+		core.log.error(plugin_name, ": invalid RSA public key parameters")
+		return nil
+	end
+	return {
+		kty = "RSA",
+		use = "sig",
+		alg = "RS256",
+		kid = configured.kid,
+		n = base64.encode_base64url(n),
+		e = base64.encode_base64url(e),
+	}
 end
 
 local function access_publisher(conf)
@@ -255,31 +310,11 @@ local function access_publisher(conf)
 
 	local keys = {}
 	for _, configured in ipairs(conf.keys) do
-		local key, err = pkey.new(configured.public_key, { format = "PEM", type = "pu" })
+		local key = make_public_jwk(configured)
 		if not key then
-			core.log.error(plugin_name, ": invalid public key: ", err)
 			return 500, { message = "Unable to publish JWKS" }
 		end
-		local key_type = key:get_key_type()
-		local params, params_err = key:get_parameters()
-		if not key_type or key_type.sn ~= "rsaEncryption" or not params or not params.n or not params.e then
-			core.log.error(plugin_name, ": invalid RSA public key: ", params_err or "invalid key")
-			return 500, { message = "Unable to publish JWKS" }
-		end
-		local n = params.n:to_binary()
-		local e = params.e:to_binary()
-		if not n or #n < 256 or (#n == 256 and n:byte(1) < 128) or not e or #e == 0 then
-			core.log.error(plugin_name, ": invalid RSA public key parameters")
-			return 500, { message = "Unable to publish JWKS" }
-		end
-		keys[#keys + 1] = {
-			kty = "RSA",
-			use = "sig",
-			alg = "RS256",
-			kid = configured.kid,
-			n = base64.encode_base64url(n),
-			e = base64.encode_base64url(e),
-		}
+		keys[#keys + 1] = key
 	end
 	ngx.header["Cache-Control"] = "no-cache"
 	ngx.header["Content-Type"] = "application/json"
