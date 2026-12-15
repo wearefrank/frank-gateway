@@ -33,11 +33,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - name: Install Lua and Busted
+      - name: Install Lua test dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y lua5.1 luarocks
+          sudo apt-get install -y lua5.1 luajit luarocks libpcre3-dev
           sudo luarocks install busted
+          sudo luarocks install jsonschema 0.9.13-0
 
       - name: Run Busted unit tests in /spec
         run: busted spec
