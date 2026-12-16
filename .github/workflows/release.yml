@@ -25,7 +25,7 @@ jobs:
       version-next-tag: ${{ steps.next-version.outputs.release-tag }}
       version-next-type: ${{ steps.next-version.outputs.release-type }}
     steps:
-      - uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           disable-sudo: true
           egress-policy: audit
@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #7.0.1
       
       - name: "Setup Node"
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 #7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce #7.2.0
         with:
           node-version: lts/*
       
@@ -65,7 +65,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   docker-ci:
-    uses: wearefrank/ci-cd-templates/.github/workflows/docker-ci-generic.yml@3ea6c89c3ffb6c75528377110fea41851bc87c01 #2.4.11
+    uses: wearefrank/ci-cd-templates/.github/workflows/docker-ci-generic.yml@b8eabd63f33049bb804be55918652ab50c69f730 #2.5.1
     needs:
       - analyze-commits
       - ci
@@ -89,7 +89,7 @@ jobs:
       - ci
       - docker-ci
     steps:
-      - uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -111,7 +111,7 @@ jobs:
           merge-multiple: true
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 #7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce #7.2.0
         with:
           node-version: lts/*
       
@@ -130,7 +130,7 @@ jobs:
       contents: read
       packages: write
       attestations: write
-    uses: wearefrank/ci-cd-templates/.github/workflows/docker-release-generic.yml@3ea6c89c3ffb6c75528377110fea41851bc87c01 #2.4.11
+    uses: wearefrank/ci-cd-templates/.github/workflows/docker-release-generic.yml@b8eabd63f33049bb804be55918652ab50c69f730 #2.5.1
     needs: 
       - analyze-commits
       - release
