@@ -174,7 +174,55 @@ feat: add auth, update docs, fix CI, and refactor cache
 
 ---
 
+# Development Tooling
 
+The Lua code in this repository is formatted with **StyLua**, linted with **Selene**, and developed with the **Lua Language Server** for autocompletion and diagnostics.
+
+## StyLua (formatter)
+
+All Lua code is formatted with [StyLua](https://github.com/JohnnyMorganz/StyLua) using its default settings.
+
+Install it in one of the following ways:
+* **Recommended** Via the [StyLua VS Code extension](https://marketplace.visualstudio.com/items?itemName=JohnnyMorganz.stylua) (`JohnnyMorganz.stylua`), which can format on save
+* Via Cargo: `cargo install stylua`*
+
+
+To format the codebase from the command line:
+
+```sh
+stylua src spec patches
+```
+
+## Selene (linter)
+
+[Selene](https://kampfkarren.github.io/selene/) lints the plugin code. The configuration lives in `selene.toml`, with custom standard library definitions for the `ngx` and `busted` globals in `seleneDefinitions/`. CI runs Selene through MegaLinter (see `.mega-linter.yml`).
+
+The easiest way to run it locally is with Docker, which matches the CI setup:
+
+```sh
+docker compose -f docker-compose-linter.yaml up --build
+```
+
+## Lua Language Server
+
+For IDE support (autocompletion, type checking, go-to-definition), install the [Lua Language Server](https://luals.github.io/):
+
+* In VS Code: install the [Lua extension](https://marketplace.visualstudio.com/items?itemName=sumneko.lua) (`sumneko.lua`)
+* For other editors: see the [LuaLS installation instructions](https://luals.github.io/#install)
+
+The language server picks up its settings from `.luarc.json` in the repository root, which declares the Busted test globals (`describe`, `it`, `before_each`, ...) and the required workspace libraries.
+
+### Busted addon for the Lua Language Server
+
+`.luarc.json` references the Busted addon (`${addons}/busted/module/library`) so the language server understands the Busted API in the `spec/` files. Install it via the LuaLS addon manager:
+
+1. In VS Code, open the command palette (`Ctrl+Shift+P`)
+2. Run **Lua: Open Addon Manager**
+3. Search for **busted** and click **Enable**
+
+After enabling the addon, diagnostics and autocompletion for `describe`, `it`, `assert.are.same`, etc. will work in the spec files.
+
+---
 
 ## Testing
 For a more detailed explaination about the testing requirements for developping plugins, make sure to check out the readme under src/plugins

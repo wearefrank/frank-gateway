@@ -65,7 +65,7 @@ For example, for an auth plugin:
 
 ### 1. Shared test-runner Dockerfile
 
-A single `spec/Dockerfile` installs Lua 5.1, LuaRocks and Busted. It is shared across all plugin test suites.
+A single `spec/Dockerfile` installs LuaJIT, LuaRocks, Busted and the JSON Schema validator. It is shared across all plugin test suites. Busted uses LuaJIT, matching the APISIX runtime.
 
 ```dockerfile
 FROM alpine:3.20
@@ -73,12 +73,15 @@ FROM alpine:3.20
 RUN apk add --no-cache \
     lua5.1 \
     lua5.1-dev \
+    luajit \
     luarocks \
     gcc \
     musl-dev \
+    pcre-dev \
     make
 
-RUN luarocks-5.1 install busted
+RUN luarocks-5.1 install busted && \
+    luarocks-5.1 install jsonschema 0.9.13-0
 
 WORKDIR /frank-gateway
 

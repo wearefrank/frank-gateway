@@ -105,10 +105,10 @@ function _M.access(conf, ctx)
     end
 
     -- parse the results of the decision
-    local data, err = core.json.decode(res.body)
+    local data, decode_err = core.json.decode(res.body)
 
     if not data then
-        core.log.error("invalid response body: ", res.body, " err: ", err)
+        core.log.error("invalid response body: ", res.body, " err: ", decode_err)
         return 503
     end
 

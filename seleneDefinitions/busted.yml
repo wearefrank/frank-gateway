@@ -1,0 +1,34 @@
+---
+# Custom selene standard library for testing.
+# Referenced by `std = "busted"` in selene.toml; selene resolves that name
+# to this file (busted.yml) next to selene.toml.
+base: lua51
+globals:
+  describe:
+    args:
+      - type: string
+      - type: function
+  it:
+    args:
+      - type: string
+      - type: function
+  before_each:
+    args:
+      - type: function
+  after_each:
+    args:
+      - type: function
+  setup:
+    args:
+      - type: function
+  teardown:
+    args:
+      - type: function
+  pending:
+    args:
+      - type: string
+        required: false
+      - type: function
+        required: false
+  assert.*:
+    any: true
