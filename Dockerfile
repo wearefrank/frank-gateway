@@ -14,15 +14,7 @@ COPY src /usr/local/apisix/custom-plugins
 #Copy Base APISIX config
 COPY conf/config.yaml /usr/local/apisix/conf/config.yaml
 
-# Copy haal centraal Certificates into image
-COPY certs/ /usr/local/share/ca-certificates/
-
 USER root
-
-#update the local cert store, copy the local cert store and convert it to PEM for use in Lua
-RUN chmod -R 644 /usr/local/share/ca-certificates && \
-    update-ca-certificates && \
-    cp /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.pem
    
 RUN apt-get update && apt-get install -y \
     lua5.1 \
