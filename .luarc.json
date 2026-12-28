@@ -1,0 +1,16 @@
+{
+  "diagnostics.globals": [
+    "describe",
+    "it",
+    "before_each",
+    "after_each",
+    "setup",
+    "teardown",
+    "pending"
+  ],
+    "workspace.library": [
+        "${addons}/busted/module/library",
+        "${3rd}/luassert/library"
+    ],
+    "workspace.checkThirdParty": false
+}

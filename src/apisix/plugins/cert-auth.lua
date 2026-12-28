@@ -8,12 +8,12 @@ local schema = {}
 local consumer_schema = {
 	type = "object",
 	properties = {
-		cn = {type = "string"},
-		identifier = {type = "string"},
+		cn = { type = "string" },
+		identifier = { type = "string" },
 	},
 	oneOf = {
-		{ required = {"cn"} }, -- cn is kept around so existing consumer configs don't break, but identifier is the preferred field going forward.
-		{ required = {"identifier"} },
+		{ required = { "cn" } }, -- cn is kept around so existing consumer configs don't break, but identifier is the preferred field going forward.
+		{ required = { "identifier" } },
 	},
 }
 
@@ -23,7 +23,7 @@ local _M = {
 	name = plugin_name,
 	type = "auth", -- marks this as an authentication plugin, so APISIX knows it must pick a consumer
 	schema = schema,
-	consumer_schema = consumer_schema
+	consumer_schema = consumer_schema,
 }
 
 -- Authentication plugins are responsible for picking a consumer at the end of their run.
@@ -105,6 +105,38 @@ local function extract_dn_attr(full_dn, attr)
 	return value
 end
 
+local dns_fields = { "DNS", "dNSName" }
+
+local function append_dns_value(dns_names, seen, value)
+	if type(value) == "table" then
+		for _, name in ipairs(value) do
+			append_dns_name(dns_names, seen, name)
+		end
+		return
+	end
+	append_dns_name(dns_names, seen, value)
+end
+
+local function append_dns_entry(dns_names, seen, entry)
+	if type(entry) ~= "table" then
+		append_dns_name(dns_names, seen, entry)
+		return
+	end
+
+	for _, field in ipairs(dns_fields) do
+		if entry[field] ~= nil then
+			append_dns_value(dns_names, seen, entry[field])
+		end
+	end
+
+	local t = entry.type or entry.name
+	local v = entry.value or entry.val or entry[1]
+	local t_lower = type(t) == "string" and string.lower(t) or nil
+	if t_lower == "dns" or t_lower == "dnsname" or t == 2 then
+		append_dns_name(dns_names, seen, v)
+	end
+end
+
 -- Reads the list of DNS names from the client certificate's Subject Alternative Names.
 -- Returns an empty list if the certificate has no DNS names in its SAN.
 local function extract_dns_sans(client_cert_pem)
@@ -131,7 +163,9 @@ local function extract_dns_sans(client_cert_pem)
 
 	-- Picks DNS names out of a plain-text SAN representation, e.g. "DNS:foo.com, IP:1.2.3.4".
 	local function collect_dns_from_text(text)
-		if type(text) ~= "string" then return end
+		if type(text) ~= "string" then
+			return
+		end
 		for name in string.gmatch(text, "[Dd][Nn][Ss]%s*:%s*([^,%s\n]+)") do
 			append_dns_name(dns_names, seen, name)
 		end
@@ -144,49 +178,18 @@ local function extract_dns_sans(client_cert_pem)
 		return dns_names
 	end
 
-	local dns_fields = {"DNS", "dNSName"}
-
-	local function append_dns_value(value)
-		if type(value) == "table" then
-			for _, name in ipairs(value) do
-				append_dns_name(dns_names, seen, name)
-			end
-			return
-		end
-		append_dns_name(dns_names, seen, value)
-	end
-
 	-- Some versions give back a table with named keys, e.g. san.DNS = "foo.com"
 	-- or san.dNSName = {"foo.com", "bar.com"}. Try those first.
 	for _, field in ipairs(dns_fields) do
 		local v = san[field]
 		if v ~= nil then
-			append_dns_value(v)
+			append_dns_value(dns_names, seen, v)
 		end
 	end
 
 	-- Other versions give back a numbered list where each item represents one SAN entry.
 	for _, entry in ipairs(san) do
-		if type(entry) ~= "table" then
-			-- A plain value with no structure — treat it as a hostname directly.
-			append_dns_name(dns_names, seen, entry)
-		else
-			-- Check for named fields on the entry first.
-			for _, field in ipairs(dns_fields) do
-				if entry[field] ~= nil then
-					append_dns_value(entry[field])
-				end
-			end
-
-			-- Some entries use a type/value pair instead of named fields.
-			-- The type can be the string "dns" or the number 2 (OpenSSL's internal code for DNS names).
-			local t = entry.type or entry.name
-			local v = entry.value or entry.val or entry[1]
-			local t_lower = type(t) == "string" and string.lower(t) or nil
-			if t_lower == "dns" or t_lower == "dnsname" or t == 2 then
-				append_dns_name(dns_names, seen, v)
-			end
-		end
+		append_dns_entry(dns_names, seen, entry)
 	end
 
 	-- Nothing worked yet — try converting the whole SAN value to a string and parsing that.
@@ -225,30 +228,7 @@ local function find_consumer_by_field(field, value)
 	return nil, consumer_conf, "not found"
 end
 
-function _M.access(conf, ctx)
-    -- Read the client's certificate and subject information that NGINX extracted during the TLS handshake.
-    local full_dn = ngx.var.ssl_client_s_dn
-	local client_cert = normalize_client_cert_pem(ngx.var.ssl_client_raw_cert or ngx.var.ssl_client_cert)
-
-	if not client_cert then
-		-- No certificate means we cannot identify the caller.
-		core.log.debug("[cert-auth] guard triggered: missing client certificate (ssl_client_raw_cert and ssl_client_cert empty)")
-		return 401, {message = "Client certificate required"}
-	end
-
-	local dns_sans, san_err = extract_dns_sans(client_cert)
-	if dns_sans then
-		core.log.debug("[cert-auth] SAN object parse result count=", #dns_sans)
-		ctx.cert_auth_dns_sans = dns_sans
-		if #dns_sans > 0 then
-			core.log.debug("[cert-auth] dns SAN values present")
-		else
-			core.log.debug("[cert-auth] no dNSName SAN present")
-		end
-	else
-		core.log.debug("[cert-auth] dns SAN extraction skipped: ", san_err)
-	end
-
+local function get_identifier_candidates(dns_sans, full_dn)
 	local identifier_candidates = {}
 	if dns_sans and #dns_sans > 0 then
 		-- A consumer's identifier field might be stored as "example.org", "DNS:example.org", or
@@ -272,16 +252,10 @@ function _M.access(conf, ctx)
 		core.log.debug("[cert-auth] guard triggered: client DN is nil, CN fallback skipped")
 	end
 
-	local cn = full_dn and extract_dn_attr(full_dn, "[Cc][Nn]") or nil
-	if cn then
-		core.log.debug("[cert-auth] CN extracted")
-	end
+	return identifier_candidates
+end
 
-	if #identifier_candidates == 0 and not cn then
-		core.log.debug("[cert-auth] guard triggered: no identifier candidates and no CN extracted")
-		return 403, { message = "Failed to extract identifier or CN" }
-	end
-
+local function find_consumer(identifier_candidates, cn)
 	local consumer, consumer_conf, err
 
 	-- Try each identifier variant until we find a matching consumer.
@@ -298,13 +272,66 @@ function _M.access(conf, ctx)
 		consumer, consumer_conf, err = find_consumer_by_field("cn", cn)
 	end
 
-	core.log.debug("[cert-auth] consumer matched=", consumer and "yes" or "no")
-    if not consumer then
-		core.log.debug("[cert-auth] guard triggered: no consumer matched; identifiers=", #identifier_candidates, ", has_cn=", cn and "yes" or "no", ", err=", err or "invalid identity")
-	    	return 403, {message = "No matching consumer for identifier or CN"}
-    end
+	return consumer, consumer_conf, err
+end
 
-    consumer_mod.attach_consumer(ctx, consumer, consumer_conf)
+local function get_dns_sans(client_cert, ctx)
+	local dns_sans, san_err = extract_dns_sans(client_cert)
+	if dns_sans then
+		core.log.debug("[cert-auth] SAN object parse result count=", #dns_sans)
+		ctx.cert_auth_dns_sans = dns_sans
+		if #dns_sans > 0 then
+			core.log.debug("[cert-auth] dns SAN values present")
+		else
+			core.log.debug("[cert-auth] no dNSName SAN present")
+		end
+	else
+		core.log.debug("[cert-auth] dns SAN extraction skipped: ", san_err)
+	end
+	return dns_sans
+end
+
+function _M.access(_, ctx)
+	-- Read the client's certificate and subject information that NGINX extracted during the TLS handshake.
+	local full_dn = ngx.var.ssl_client_s_dn
+	local client_cert = normalize_client_cert_pem(ngx.var.ssl_client_raw_cert or ngx.var.ssl_client_cert)
+
+	if not client_cert then
+		-- No certificate means we cannot identify the caller.
+		core.log.debug(
+			"[cert-auth] guard triggered: missing client certificate (ssl_client_raw_cert and ssl_client_cert empty)"
+		)
+		return 401, { message = "Client certificate required" }
+	end
+
+	local dns_sans = get_dns_sans(client_cert, ctx)
+	local identifier_candidates = get_identifier_candidates(dns_sans, full_dn)
+	local cn = full_dn and extract_dn_attr(full_dn, "[Cc][Nn]") or nil
+	if cn then
+		core.log.debug("[cert-auth] CN extracted")
+	end
+
+	if #identifier_candidates == 0 and not cn then
+		core.log.debug("[cert-auth] guard triggered: no identifier candidates and no CN extracted")
+		return 403, { message = "Failed to extract identifier or CN" }
+	end
+
+	local consumer, consumer_conf, err = find_consumer(identifier_candidates, cn)
+
+	core.log.debug("[cert-auth] consumer matched=", consumer and "yes" or "no")
+	if not consumer then
+		core.log.debug(
+			"[cert-auth] guard triggered: no consumer matched; identifiers=",
+			#identifier_candidates,
+			", has_cn=",
+			cn and "yes" or "no",
+			", err=",
+			err or "invalid identity"
+		)
+		return 403, { message = "No matching consumer for identifier or CN" }
+	end
+
+	consumer_mod.attach_consumer(ctx, consumer, consumer_conf)
 	-- Make the consumer name available to downstream plugins and log entries.
 	ctx.consumer_name = consumer.username or consumer.consumer_name
 

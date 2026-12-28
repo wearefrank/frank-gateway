@@ -4,15 +4,17 @@ ARG BUILD_DATE
 LABEL org.opencontainers.image.created=$BUILD_DATE
 LABEL based-on="Apache APISIX 3.21.0 Ubuntu"
 
-# Copy haal centraal Certificates into image
-COPY certs/ /usr/local/share/ca-certificates/
+# Overlay patched APISIX plugins from the local patches folder.
+# Files with the same path/name in /usr/local/apisix/apisix/plugins are replaced.
+COPY patches/ /usr/local/apisix/apisix/plugins/
+
+#Copy Custom plugins into image
+COPY src /usr/local/apisix/custom-plugins
+
+#Copy Base APISIX config
+COPY conf/config.yaml /usr/local/apisix/conf/config.yaml
 
 USER root
-
-#update the local cert store, copy the local cert store and convert it to PEM for use in Lua
-RUN chmod -R 644 /usr/local/share/ca-certificates && \
-    update-ca-certificates && \
-    cp /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.pem
    
 RUN apt-get update && apt-get install -y \
     lua5.1 \
