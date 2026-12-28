@@ -8,9 +8,7 @@ services:
     volumes:
       - gateway-conf:/generated
       - ../../conf/config.yaml:/test/config.yaml:ro
-      - ../../src:/test/src:ro
       - ./apisix.yaml:/test/apisix.yaml:ro
-      - ./schema.lua:/test/schema.lua:ro
       - ./setup.sh:/test/setup.sh:ro
 
   mock-idp:

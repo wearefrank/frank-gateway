@@ -1,0 +1,9 @@
+std = "ngx+busted"
+exclude = ["src/apisix/plugins/example-plugin.lua"]
+
+
+[lints]
+high_cyclomatic_complexity = "warn"
+
+[config]
+high_cyclomatic_complexity = { maximum_complexity = 15 } #Aligned with the default of eslint(used in other projects)
