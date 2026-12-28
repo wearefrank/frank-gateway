@@ -114,6 +114,14 @@ for suite in "${discovered_suites[@]}"; do
     fi
   fi
 
+  if [ "$suite_failed" -eq 0 ] && [ "$suite" = "frank-sender" ]; then
+    echo "[INFO] Waiting for Frank API readiness (${suite})..."
+    if ! wait_http_ok_docker "$suite_network" "http://frank:8080/api/frank-test" 30; then
+      echo "[ERROR] Frank API endpoint not ready for ${suite}."
+      suite_failed=1
+    fi
+  fi
+
   if [ "$suite_failed" -eq 0 ] && [ "$suite" = "merge-config" ]; then
     echo "[INFO] Waiting for merge-config route readiness (${suite})..."
     if ! wait_http_ok_docker "$suite_network" "http://apisix:9080/from-config1" 30; then

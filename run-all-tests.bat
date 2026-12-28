@@ -244,9 +244,16 @@ set "WARMUP_SUITE=%~1"
 
 if /I "%WARMUP_SUITE%"=="generic-oauth" goto :warm_up_keycloak
 if /I "%WARMUP_SUITE%"=="oidc-client" goto :warm_up_keycloak
+if /I "%WARMUP_SUITE%"=="frank-sender" goto :warm_up_frank_sender
 if /I "%WARMUP_SUITE%"=="merge-config" goto :warm_up_merge_config
 if /I "%WARMUP_SUITE%"=="stdout-logger" goto :warm_up_stdout_logger
 if /I "%WARMUP_SUITE%"=="jwks-auth" goto :warm_up_jwks_auth
+goto :eof
+
+:warm_up_frank_sender
+echo [INFO] Waiting for Frank API readiness (%WARMUP_SUITE%)...
+call :wait_http_ok_docker "http://frank:8080/api/frank-test" 30
+if errorlevel 1 exit /b 1
 goto :eof
 
 :warm_up_keycloak
