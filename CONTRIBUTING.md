@@ -190,7 +190,7 @@ Install it in one of the following ways:
 To format the codebase from the command line:
 
 ```sh
-stylua src spec patches
+stylua src tests patches
 ```
 
 ## Selene (linter)
@@ -214,13 +214,13 @@ The language server picks up its settings from `.luarc.json` in the repository r
 
 ### Busted addon for the Lua Language Server
 
-`.luarc.json` references the Busted addon (`${addons}/busted/module/library`) so the language server understands the Busted API in the `spec/` files. Install it via the LuaLS addon manager:
+`.luarc.json` references the Busted addon (`${addons}/busted/module/library`) so the language server understands the Busted API in the `tests/` files. Install it via the LuaLS addon manager:
 
 1. In VS Code, open the command palette (`Ctrl+Shift+P`)
 2. Run **Lua: Open Addon Manager**
 3. Search for **busted** and click **Enable**
 
-After enabling the addon, diagnostics and autocompletion for `describe`, `it`, `assert.are.same`, etc. will work in the spec files.
+After enabling the addon, diagnostics and autocompletion for `describe`, `it`, `assert.are.same`, etc. will work in the test files.
 
 ---
 
