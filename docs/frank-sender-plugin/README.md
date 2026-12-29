@@ -43,7 +43,7 @@ HEAD requests and upstream 204/205/304 responses bypass Frank and retain their b
 
 Both modes log failures and return 502 if an HTTP call, body read, or Frank transformation fails. Frank must return status 200.
 
-For HTTPS Frank endpoints, the gateway verifies the certificate and hostname. By default it uses the gateway's trusted certificates; `ca_certs` replaces that trust store for the Frank connection only. Untrusted or invalid certificates cause a 502 response. Disabling verification with `ssl_verify: false` is insecure and should be limited to development.
+For HTTPS Frank endpoints, the gateway verifies the certificate and hostname. By default it uses the gateway's trusted certificates; `ca_certs` replaces that trust store for the Frank connection only. Untrusted or invalid certificates cause a 502 response. 
 
 When `api_key` is configured, the Frank request uses it as the `X-API-Key` header, replacing any incoming value for that request only. When omitted, incoming headers are forwarded as before.
 
@@ -97,15 +97,3 @@ routes:
 ```
 
 For response transformation, set `phase: post-upstream` on the same route. No `body_filter` configuration is needed.
-
-For a private CA, configure its PEM certificate for Frank:
-
-```yaml
-frank-sender:
-  frank_endpoint: https://frank.example.com/api/transform
-  ssl_verify: true
-  ca_certs:
-    - ${{FRANK_CA_CERT}}
-```
-
-The gateway runtime must support per-socket trusted stores. If it does not, requests using `ca_certs` fail with 502 rather than falling back to the global store.

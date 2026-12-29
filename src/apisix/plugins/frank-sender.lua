@@ -204,20 +204,8 @@ local function send_request_to_frank(configuration, request_body, source_respons
 	return response
 end
 
-local function send_request_to_upstream(context)
-	local upstream_scheme = context.upstream_scheme
-	local request_method = core.request.get_method()
-	if (upstream_scheme ~= "http" and upstream_scheme ~= "https") or
-		request_method == "CONNECT" or
-		(context.var.upstream_upgrade and context.var.upstream_upgrade ~= "") then
-		return nil, "unsupported post-upstream protocol: " .. (upstream_scheme or "unknown")
-	end
-	local selected_server = context.picked_server
-	if not selected_server then
-		return nil, "missing selected upstream"
-	end
-	local upstream_configuration = context.upstream_conf
-	local tls_configuration = upstream_configuration.tls or {}
+local function build_upstream_request_options(context, request_method)
+	local tls_configuration = context.upstream_conf.tls or {}
 	if tls_configuration.ca_certs then
 		return nil, "unsupported post-upstream TLS configuration: per-upstream ca_certs"
 	end
@@ -243,8 +231,42 @@ local function send_request_to_upstream(context)
 			return nil, "failed to load upstream client key: " .. error_message
 		end
 	end
+	return request_options
+end
 
-	local request_body, error_message = core.request.get_body(nil, context)
+local function build_upstream_url(context, selected_server)
+	local upstream_path = context.var.upstream_uri
+	if not upstream_path or upstream_path == "" then
+		upstream_path = context.var.uri .. (context.var.is_args or "") .. (context.var.args or "")
+	end
+
+	local upstream_host = selected_server.host
+	if upstream_host:find(":", 1, true) and upstream_host:sub(1, 1) ~= "[" then
+		upstream_host = "[" .. upstream_host .. "]"
+	end
+	return context.upstream_scheme .. "://" .. upstream_host .. ":" ..
+		selected_server.port .. upstream_path
+end
+
+local function send_request_to_upstream(context)
+	local upstream_scheme = context.upstream_scheme
+	local request_method = core.request.get_method()
+	if (upstream_scheme ~= "http" and upstream_scheme ~= "https") or
+		request_method == "CONNECT" or
+		(context.var.upstream_upgrade and context.var.upstream_upgrade ~= "") then
+		return nil, "unsupported post-upstream protocol: " .. (upstream_scheme or "unknown")
+	end
+	local selected_server = context.picked_server
+	if not selected_server then
+		return nil, "missing selected upstream"
+	end
+	local request_options, error_message = build_upstream_request_options(context, request_method)
+	if not request_options then
+		return nil, error_message
+	end
+
+	local request_body
+	request_body, error_message = core.request.get_body(nil, context)
 	if error_message then
 		return nil, "failed to read request body: " .. error_message
 	end
@@ -256,19 +278,8 @@ local function send_request_to_upstream(context)
 	forwarded_headers["if-range"] = nil
 	request_options.headers = forwarded_headers
 	request_options.body = request_body
-	local upstream_path = context.var.upstream_uri
-	if not upstream_path or upstream_path == "" then
-		upstream_path = context.var.uri .. (context.var.is_args or "") .. (context.var.args or "")
-	end
-
-	local upstream_host = selected_server.host
-	if upstream_host:find(":", 1, true) and upstream_host:sub(1, 1) ~= "[" then
-		upstream_host = "[" .. upstream_host .. "]"
-	end
-	local upstream_url = upstream_scheme .. "://" .. upstream_host .. ":" ..
-		selected_server.port .. upstream_path
-	return send_http_request(upstream_url, request_options,
-		context.matched_route.value.timeout or upstream_configuration.timeout)
+	return send_http_request(build_upstream_url(context, selected_server), request_options,
+		context.matched_route.value.timeout or context.upstream_conf.timeout)
 end
 
 local function fail_with_bad_gateway(message, error_message)
@@ -284,7 +295,8 @@ function _M.access(configuration, context)
 	if error_message then
 		return fail_with_bad_gateway("failed to read request body", error_message)
 	end
-	local frank_response, error_message = send_request_to_frank(configuration, request_body)
+	local frank_response
+	frank_response, error_message = send_request_to_frank(configuration, request_body)
 	if not frank_response then
 		return fail_with_bad_gateway("failed to transform request through Frank", error_message)
 	end
@@ -317,8 +329,8 @@ function _M.before_proxy(configuration, context)
 			return fail_with_bad_gateway("cannot transform encoded upstream response",
 				response_headers["content-encoding"])
 		end
-		local transformed_response, error_message =
-			send_request_to_frank(configuration, upstream_response.body, response_headers)
+		local transformed_response
+		transformed_response, error_message = send_request_to_frank(configuration, upstream_response.body, response_headers)
 		if not transformed_response then
 			return fail_with_bad_gateway("failed to transform response through Frank", error_message)
 		end
