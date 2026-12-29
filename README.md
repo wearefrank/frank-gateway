@@ -37,7 +37,7 @@ docker build --build-arg BUILD_DATE=$(shell date -u +'%Y-%m-%dT%H:%M:%SZ') -t fr
 ```
 
 ### Error logging
-Set the `APISIX_ERROR_LOG_LEVEL` environment variable on the gateway container to control the nginx error log level. Supported values are `debug`, `info`, `notice`, `warn`, `error`, `crit`, `alert`, and `emerg`. If unset, it defaults to `info`. Restart the gateway after changing it.
+Set the `APISIX_ERROR_LOG_LEVEL` environment variable on the gateway container to control the nginx error log level. Supported values are `debug`, `info`, `notice`, `warn`, `error`, `crit`, `alert`, and `emerg`. If unset, it defaults to `warn`. Restart the gateway after changing it.
 
 ### Minimum requirements
 **Minimum:**
