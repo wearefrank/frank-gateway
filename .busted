@@ -1,5 +1,7 @@
 return {
 	default = {
+		ROOT = { "tests" },
+		lpath = "./src/?.lua;./patches/?.lua",
 		lua = "luajit",
 	},
 }

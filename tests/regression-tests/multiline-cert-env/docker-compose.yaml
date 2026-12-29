@@ -3,7 +3,7 @@
 name: frank-gateway-multiline-cert-env-tests
 services:
   apisix:
-    image: ghcr.io/wearefrank/frank-gateway:master
+    image: ${FG_BRUNO_GATEWAY_IMAGE:-ghcr.io/wearefrank/frank-gateway:master}
     build:
       context: ../../../
       dockerfile: Dockerfile

@@ -15,4 +15,4 @@ RUN luarocks-5.1 install busted && \
 
 WORKDIR /frank-gateway
 
-CMD ["busted", "spec"]
+CMD ["busted", "tests"]
