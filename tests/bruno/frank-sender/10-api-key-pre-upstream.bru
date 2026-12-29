@@ -1,0 +1,30 @@
+meta {
+  name: configured API key is sent to Frank before the upstream
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/frank-sender/api-key/pre
+  body: text
+}
+
+headers {
+  x-api-key: client-test-key
+  content-type: text/plain
+}
+
+body:text {
+  original client request
+}
+
+tests {
+  test("Frank receives the configured key and the upstream retains the client key", function() {
+    expect(res.getStatus()).to.equal(200);
+    const upstream = res.getBody();
+    const frank = JSON.parse(upstream.data);
+    const key = headers => Object.entries(headers).find(([name]) => name.toLowerCase() === "x-api-key")[1];
+    expect(key(frank.headers)).to.equal("frank-test-key");
+    expect(key(upstream.headers)).to.equal("client-test-key");
+  });
+}

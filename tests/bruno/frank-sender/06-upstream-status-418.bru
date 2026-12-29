@@ -1,0 +1,23 @@
+meta {
+  name: transformed response retains the upstream error status
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/frank-sender/upstream-status
+}
+
+headers {
+  consumer: consumer1
+}
+
+tests {
+  test("upstream status is preserved rather than Frank's 200", function() {
+    expect(res.getStatus()).to.equal(418);
+  });
+
+  test("response body was still transformed by Frank", function() {
+    expect(res.getBody()).to.equal("Consumer 1!");
+  });
+}

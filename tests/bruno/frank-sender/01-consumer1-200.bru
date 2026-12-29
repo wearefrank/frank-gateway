@@ -19,8 +19,6 @@ tests {
   });
 
   test("frank payload is Consumer 1!", function() {
-    const body = res.getBody();
-    expect(body).to.have.property("data");
-    expect(body.data).to.equal("Consumer 1!");
+    expect(res.getBody()).to.equal("Consumer 1!");
   });
 }
