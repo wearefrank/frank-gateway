@@ -18,7 +18,8 @@
 name: frank-gateway # Name of the parent container
 services:
   apisix:
-    image: ghcr.io/wearefrank/frank-gateway:master
+    profiles: [bruno]
+    image: ${FG_BRUNO_GATEWAY_IMAGE:-ghcr.io/wearefrank/frank-gateway:master}
     build:
       context: ../../
       dockerfile: Dockerfile
@@ -37,19 +38,21 @@ services:
       apisix:
       
   httpbun:
+    profiles: [bruno, test]
     image: sharat87/httpbun:latest
     restart: always
     networks:
       apisix:
 
   lua-unit-test:
+    profiles: [test]
     build:
       context: ../../
-      dockerfile: spec/Dockerfile
+      dockerfile: tests/unit/Dockerfile
     volumes:
       - ../../:/frank-gateway
     working_dir: /frank-gateway
-    command: ["busted", "spec"]
+    command: ["busted", "tests/limit-size/unit"]
     networks:
       apisix:
 
@@ -75,6 +78,51 @@ services:
   #     - "./conf/grafana_conf/config/grafana.ini:/etc/grafana/grafana.ini"
   #   networks:
   #     apisix:
+
+  integration-apisix:
+    extends:
+      service: apisix
+    profiles: !override [test]
+    image: frank-gateway-isolated-integration:local
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      APISIX_WORKER_PROCESSES: "2"
+    ports: !reset []
+    entrypoint:
+      - bash
+      - -c
+      - exec /docker-entrypoint.sh docker-start > >(tee /usr/local/apisix/logs/gateway-stdout.log)
+    volumes:
+      - ../../src:/usr/local/apisix/custom-plugins:ro
+      - apisix-logs:/usr/local/apisix/logs
+    networks:
+      apisix:
+        aliases: [gateway]
+
+  integration-test:
+    profiles: [test]
+    image: frank-gateway-isolated-test-nginx:local
+    build:
+      context: ../../
+      dockerfile: tests/integration/Dockerfile
+    init: true
+    restart: "no"
+    command: ["sh", "/helpers/run-suite.sh", "limit-size", "http://gateway:9080/limit-size/under", "200"]
+    depends_on:
+      - httpbun
+      - integration-apisix
+    volumes:
+      - ../../tests:/tests:ro
+      - ../integration/lib:/helpers:ro
+      - apisix-logs:/gateway-logs:ro
+    networks:
+      - apisix
+
+volumes:
+  apisix-logs:
 
 networks:
   apisix:

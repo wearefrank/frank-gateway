@@ -31,6 +31,63 @@ routes:
         include_req_headers: true
         include_resp_headers: true
 
+  - id: 2
+    uri: /logger/*
+    plugins:
+      proxy-rewrite: &integration-rewrite
+        regex_uri: ["^/logger(?:-private|-conditional)?/(.*)", "/$1"]
+      stdout-logger: &integration-logger
+        log_format:
+          request_id: "$http_x_test_id"
+          log_type: "$log_type"
+          context:
+            route_id: "$route_id"
+            enabled: true
+            attempts: 3
+          request:
+            method: "$request_method"
+            uri: "$request_uri"
+            body: "$request_body"
+            headers: "$request_headers"
+          response:
+            status: "$status"
+            body: "$response_body"
+            headers: "$response_headers"
+        labels:
+          service: "test-gateway"
+          log_type: "$log_type"
+        include_req_body: true
+        include_req_headers: true
+        include_resp_body: true
+        include_resp_headers: true
+    upstream_id: 1
+
+  - id: 3
+    uri: /logger-private/*
+    plugins:
+      proxy-rewrite: *integration-rewrite
+      stdout-logger:
+        <<: *integration-logger
+        include_req_body: false
+        include_req_headers: false
+        include_resp_body: false
+        include_resp_headers: false
+    upstream_id: 1
+
+  - id: 4
+    uri: /logger-conditional/*
+    plugins:
+      proxy-rewrite: *integration-rewrite
+      stdout-logger:
+        <<: *integration-logger
+        include_req_body: false
+        include_resp_body: false
+        include_req_body_expr:
+          - ["arg_capture", "==", "1"]
+        include_resp_body_expr:
+          - ["status", ">=", 400]
+    upstream_id: 1
+
 upstreams:
   - name: httpbun
     id: 1

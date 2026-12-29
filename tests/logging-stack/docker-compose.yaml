@@ -18,6 +18,7 @@
 name: frank-gateway-logging-stack-test # Name of the parent container
 services:
   apisix:
+    profiles: [bruno]
     image: ghcr.io/wearefrank/frank-gateway:master
     restart: always
     volumes:
@@ -34,6 +35,7 @@ services:
       apisix:
       
   httpbun:
+    profiles: [bruno]
     image: sharat87/httpbun:8cb6c4f90cf49eb4509e7ae699c27b9f85f383c5
     restart: always
     ports:
@@ -42,6 +44,7 @@ services:
       apisix:
 
   prometheus:
+    profiles: [bruno]
     image: prom/prometheus:v2.25.0
     restart: always
     volumes:
@@ -52,6 +55,7 @@ services:
       apisix:
     
   grafana:
+    profiles: [bruno]
     image: grafana/grafana:latest
     restart: always
     ports:
@@ -64,6 +68,7 @@ services:
       apisix:
 
   loki:
+    profiles: [bruno]
     image: grafana/loki:2.9.0
     container_name: loki
     ports:
@@ -74,6 +79,7 @@ services:
       apisix:
 
   alloy:
+    profiles: [bruno]
     image: grafana/alloy:latest
     restart: always
     command:
@@ -93,13 +99,14 @@ services:
       apisix:
 
   lua-unit-test:
+    profiles: [test]
     build:
       context: ../../
-      dockerfile: spec/Dockerfile
+      dockerfile: tests/unit/Dockerfile
     volumes:
       - ../../:/frank-gateway
     working_dir: /frank-gateway
-    command: ["busted", "spec"]
+    command: ["busted", "tests/stdout-logger/unit", "tests/response-extractor/unit"]
     networks:
       apisix:
 

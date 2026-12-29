@@ -1,0 +1,19 @@
+routes:
+  - id: 1
+    uri: /generic-oauth/*
+    plugins:
+      proxy-rewrite:
+        regex_uri: ["^/generic-oauth/(.*)", "/$1"]
+      generic-oauth-client:
+        token_endpoint: http://fixtures:8080/token
+        client_id_field_name: client_id
+        client_id_value: oauth-test
+    upstream_id: 1
+
+upstreams:
+  - id: 1
+    type: roundrobin
+    nodes:
+      "httpbun:80": 1
+
+#END

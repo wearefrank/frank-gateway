@@ -1,0 +1,20 @@
+---
+# Custom selene standard library for OpenResty / APISIX plugins.
+# Referenced by `std = "ngx"` in selene.toml; selene resolves that name
+# to this file (ngx.yml) next to selene.toml.
+base: lua51
+globals:
+  ngx:
+    any: true
+  jit:
+    any: true
+  # selene's lua51 base does not model io.stdout as a file handle,
+  # so declare the methods our plugins use on it.
+  io.stdout.write:
+    method: true
+    args:
+      - type: "..."
+        required: false
+  io.stdout.flush:
+    method: true
+    args: []

@@ -1,0 +1,5 @@
+upstreams:
+  - id: merged-upstream
+    type: roundrobin
+    nodes:
+      "httpbun:80": 1

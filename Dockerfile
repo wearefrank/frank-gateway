@@ -47,6 +47,16 @@ RUN set -eux; \
         grep -q 'local apisix_conf = resolved' "$f"; \
         ! grep -q 'resolve_conf_var_in_text(apisix_conf_yaml)' "$f"
 
+# Overlay patched APISIX plugins from the local patches folder.
+# Files with the same path/name in /usr/local/apisix/apisix/plugins are replaced.
+COPY patches/ /usr/local/apisix/apisix/plugins/
+
+#Copy Custom plugins into image
+COPY src /usr/local/apisix/custom-plugins
+
+#Copy Base APISIX config
+COPY conf/config.yaml /usr/local/apisix/conf/config.yaml
+
 USER apisix
 
 CMD ["docker-start"]

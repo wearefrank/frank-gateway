@@ -1,7 +1,8 @@
 name: frank-gateway-opa-test
 services:
   apisix:
-    image: ghcr.io/wearefrank/frank-gateway:master
+    profiles: [bruno]
+    image: ${FG_BRUNO_GATEWAY_IMAGE:-ghcr.io/wearefrank/frank-gateway:master}
     build:
       context: ../../
       dockerfile: Dockerfile
@@ -17,12 +18,14 @@ services:
       apisix:
 
   httpbun:
+    profiles: [bruno, test]
     image: sharat87/httpbun:fd75552c42e61cf61e578e4459da372754596f08
     restart: always
     networks:
       apisix:
 
   opa:
+    profiles: [bruno, test]
     image: openpolicyagent/opa:0.70.0
     command:
       - "run"
@@ -33,6 +36,64 @@ services:
       - ./policies:/policies:ro
     networks:
       apisix:
+
+  lua-unit-test:
+    profiles: [test]
+    build:
+      context: ../../
+      dockerfile: tests/unit/Dockerfile
+    volumes:
+      - ../../:/frank-gateway
+    working_dir: /frank-gateway
+    command: ["busted", "tests/opa/unit"]
+    networks:
+      apisix:
+
+  integration-apisix:
+    extends:
+      service: apisix
+    profiles: !override [test]
+    image: frank-gateway-isolated-integration:local
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      APISIX_WORKER_PROCESSES: "2"
+    ports: !reset []
+    entrypoint:
+      - bash
+      - -c
+      - exec /docker-entrypoint.sh docker-start > >(tee /usr/local/apisix/logs/gateway-stdout.log)
+    volumes:
+      - ../../src:/usr/local/apisix/custom-plugins:ro
+      - apisix-logs:/usr/local/apisix/logs
+    networks:
+      apisix:
+        aliases: [gateway]
+
+  integration-test:
+    profiles: [test]
+    image: frank-gateway-isolated-test-nginx:local
+    build:
+      context: ../../
+      dockerfile: tests/integration/Dockerfile
+    init: true
+    restart: "no"
+    command: ["sh", "/helpers/run-suite.sh", "opa", "http://gateway:9080/any/opa-auth", "403"]
+    depends_on:
+      - httpbun
+      - opa
+      - integration-apisix
+    volumes:
+      - ../../tests:/tests:ro
+      - ../integration/lib:/helpers:ro
+      - apisix-logs:/gateway-logs:ro
+    networks:
+      - apisix
+
+volumes:
+  apisix-logs:
 
 networks:
   apisix:
