@@ -13,13 +13,140 @@ routes:
       proxy-rewrite:
         uri: /any
       frank-sender:
+        phase: post-upstream
         frank_endpoint: http://frank:8080/api/frank-test
+
+  - name: frank-pre-upstream-test
+    id: 4
+    uri: /frank-sender/pre-upstream
+    upstream_id: 1
+    plugins:
+      proxy-rewrite:
+        uri: /any
+      frank-sender:
+        frank_endpoint: http://frank:8080/api/frank-test
+
+  - name: frank-response-transformation-test
+    id: 5
+    uri: /frank-sender/transform-response
+    upstream_id: 1
+    plugins:
+      proxy-rewrite:
+        uri: /any
+      frank-sender:
+        phase: post-upstream
+        frank_endpoint: http://frank:8080/api/frank-transform-response
+
+  - name: frank-upstream-status-test
+    id: 6
+    uri: /frank-sender/upstream-status
+    upstream_id: 1
+    plugins:
+      proxy-rewrite:
+        uri: /status/418
+      frank-sender:
+        phase: post-upstream
+        frank_endpoint: http://frank:8080/api/frank-test
+
+  - name: frank-no-content-test
+    id: 7
+    uri: /frank-sender/no-content
+    upstream_id: 1
+    plugins:
+      proxy-rewrite:
+        uri: /status/204
+      frank-sender:
+        phase: post-upstream
+        frank_endpoint: http://httpbun:80/status/500
+
+  - name: frank-failure-test
+    id: 8
+    uri: /frank-sender/transform-failure
+    upstream_id: 1
+    plugins:
+      proxy-rewrite:
+        uri: /any
+      frank-sender:
+        phase: post-upstream
+        frank_endpoint: http://httpbun:80/status/500
+
+  - name: frank-api-key-pre-test
+    id: 9
+    uri: /frank-sender/api-key/pre
+    upstream_id: 1
+    plugins:
+      proxy-rewrite:
+        uri: /any
+      frank-sender:
+        api_key: frank-test-key
+        frank_endpoint: http://httpbun:80/any
+
+  - name: frank-api-key-post-test
+    id: 10
+    uri: /frank-sender/api-key/post
+    upstream_id: 1
+    plugins:
+      proxy-rewrite:
+        uri: /any
+      frank-sender:
+        phase: post-upstream
+        api_key: frank-test-key
+        frank_endpoint: http://httpbun:80/any
+
+  - name: count-pre-upstream-requests
+    id: 11
+    uri: /frank-sender/count/pre
+    upstream_id: 2
+    plugins:
+      proxy-rewrite:
+        uri: /record
+      frank-sender:
+        frank_endpoint: http://frank:8080/api/frank-test
+
+  - name: count-post-upstream-requests
+    id: 12
+    uri: /frank-sender/count/post
+    upstream_id: 2
+    plugins:
+      proxy-rewrite:
+        uri: /record
+      frank-sender:
+        phase: post-upstream
+        frank_endpoint: http://frank:8080/api/frank-test
+
+  - name: count-post-upstream-failure
+    id: 13
+    uri: /frank-sender/count/failure
+    upstream_id: 2
+    plugins:
+      proxy-rewrite:
+        uri: /record
+      frank-sender:
+        phase: post-upstream
+        frank_endpoint: http://httpbun:80/status/500
+
+  - name: count-post-upstream-empty
+    id: 14
+    uri: /frank-sender/count/empty
+    upstream_id: 2
+    plugins:
+      proxy-rewrite:
+        uri: /empty
+      frank-sender:
+        phase: post-upstream
+        frank_endpoint: http://httpbun:80/status/500
 
 upstreams:
   - name: httpbun
     id: 1
     nodes:
       "httpbun:80": 1
+    type: roundrobin
+
+  - name: counting-upstream
+    id: 2
+    nodes:
+      "counting-upstream:3000": 1
     type: roundrobin
 
 #END

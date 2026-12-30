@@ -1,0 +1,16 @@
+meta {
+  name: bodyless upstream response bypasses the failing Frank endpoint
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/frank-sender/no-content
+}
+
+tests {
+  test("204 is preserved without calling the failing transformer", function() {
+    expect(res.getStatus()).to.equal(204);
+    expect(res.getBody()).to.equal("");
+  });
+}

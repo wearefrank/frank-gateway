@@ -1,0 +1,32 @@
+meta {
+  name: Frank modifies the upstream response rather than the client request
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/frank-sender/transform-response
+  body: text
+}
+
+headers {
+  content-type: text/plain
+}
+
+body:text {
+  original client request
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("Frank renamed a field that exists only in the upstream response", function() {
+    const response = res.getBody();
+    const body = typeof response === "string" ? JSON.parse(response) : response;
+    expect(body).to.have.property("upstream_method", "POST");
+    expect(body).not.to.have.property("method");
+    expect(body).to.have.property("data", "original client request");
+  });
+}

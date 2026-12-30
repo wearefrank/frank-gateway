@@ -1,0 +1,15 @@
+meta {
+  name: failed Frank transformation is surfaced to the client
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/frank-sender/transform-failure
+}
+
+tests {
+  test("Frank's non-200 response produces 502 instead of an untransformed success", function() {
+    expect(res.getStatus()).to.equal(502);
+  });
+}

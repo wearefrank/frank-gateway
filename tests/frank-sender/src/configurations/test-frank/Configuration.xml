@@ -38,4 +38,19 @@
 			</EchoPipe>
 		</Pipeline>
 	</Adapter>
+	<Adapter name="TransformUpstreamResponseAdapter">
+		<Receiver name="TransformUpstreamResponseReceiver">
+			<ApiListener
+				name="TransformUpstreamResponseListener"
+				uriPattern="frank-transform-response"
+				methods="GET, POST"/>
+		</Receiver>
+		<Pipeline firstPipe="TransformResponse">
+			<ReplacerPipe name="TransformResponse"
+						  find="&quot;method&quot;"
+						  replace="&quot;upstream_method&quot;">
+				<Forward name="success" path="READY"/>
+			</ReplacerPipe>
+		</Pipeline>
+	</Adapter>
 </Configuration>

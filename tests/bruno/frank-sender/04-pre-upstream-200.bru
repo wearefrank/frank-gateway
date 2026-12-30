@@ -1,0 +1,31 @@
+meta {
+  name: pre-upstream transforms the request before forwarding
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/frank-sender/pre-upstream
+  body: text
+}
+
+headers {
+  consumer: consumer1
+  content-type: text/plain
+}
+
+body:text {
+  original client request
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("upstream received Frank's body instead of the original request", function() {
+    const body = res.getBody();
+    expect(body).to.have.property("data", "Consumer 1!");
+    expect(body.method).to.equal("POST");
+  });
+}

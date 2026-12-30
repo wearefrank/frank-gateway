@@ -55,6 +55,15 @@ services:
     networks:
       apisix:
 
+  counting-upstream:
+    profiles: [bruno, test]
+    image: node:22-alpine
+    command: ["node", "/test/counting-upstream.js"]
+    volumes:
+      - ./counting-upstream.js:/test/counting-upstream.js:ro
+    networks:
+      apisix:
+
   lua-unit-test:
     profiles: [test]
     build:
@@ -122,11 +131,12 @@ services:
       dockerfile: tests/integration/Dockerfile
     init: true
     restart: "no"
-    command: ["sh", "/helpers/run-suite.sh", "frank-sender", "http://gateway:9080/frank-sender", "200"]
+    command: ["sh", "/helpers/run-suite.sh", "frank-sender", "http://gateway:9080/frank-sender", "200", "http://counting-upstream:3000/health", "200"]
     depends_on:
       - httpbun
       - frank
       - integration-apisix
+      - counting-upstream
     volumes:
       - ../../tests:/tests:ro
       - ../integration/lib:/helpers:ro
